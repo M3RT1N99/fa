@@ -93,7 +93,8 @@ _G.SessionResume = function()
         -- inform other clients
         SessionSendChatMessage(import('/lua/ui/game/clientutils.lua').GetAll(), {
             to = 'all',
-            text = string.format('Wants to resume the game but has to wait %d seconds', ResumeThreshold - timeDifference),
+            text = '<LOC pause_0005>Wants to resume the game but has to wait %d seconds',
+            Args = { ResumeThreshold - timeDifference }, -- translated by the receiver
             Chat = true,
         })
 
