@@ -972,6 +972,15 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
         end
         self:SetUnitState('Reclaiming', true)
 
+        if target.IsUnit then
+            -- the engine only does this once the target loses health, until then engineering stations start to repair it
+            target:SetUnitState('BeingReclaimed', true)
+
+            if self:IsUnitState('AssistingCommander') and EntityCategoryContains(categories.STATIONASSISTPOD, self) then
+                self:ForkThread(self.OrderAssistedReclaimThread, target)
+            end
+        end
+
         if target.IsUnit and target:IsBeingBuilt() then
             local reclaimers = target.BeingReclaimedWhileBeingBuilt
             if reclaimers then
@@ -997,6 +1006,17 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
 
         -- awareness of event for AI
         self.Brain:OnUnitStartReclaim(self, target)
+    end,
+
+    --- Turns the reclaim that an engineering station or its drone started on its own into an order. The engine does not let
+    --- assisting units reclaim the last bit of a unit, so they get stuck when the engineer that they assist stops
+    ---@param self Unit
+    ---@param target Unit
+    OrderAssistedReclaimThread = function(self, target)
+        if self.EntityBeingReclaimed == target and not IsDestroyed(target) then
+            IssueToUnitClearCommands(self)
+            IssueToUnitReclaim(self, target)
+        end
     end,
 
     --- Called when the unit stops reclaiming
