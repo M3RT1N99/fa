@@ -442,7 +442,12 @@ TreadComponent = ClassSimple {
         end
 
         local treadMarks = treads.TreadMarks
-        local treadType = self.TerrainType.Treads
+        -- terrain with a type that isn't in `TerrainTypes.lua` counts as the default type, as for all other effects
+        local terrainType = self.TerrainType
+        local treadType = 'Default'
+        if terrainType then
+            treadType = terrainType.Treads
+        end
         if treadMarks and treadType and treadType ~= 'None' then
             self:CreateTreads(treadMarks)
         end
