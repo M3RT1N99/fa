@@ -268,7 +268,9 @@ AirUnit = ClassUnit(MobileUnit) {
             self:VeterancyDispersal()
 
             -- awareness for traitor game mode and game statistics
-            ArmyBrains[army].LastUnitKilledBy = (instigator or self).Army
+            if instigator and instigator.Army ~= army then
+                ArmyBrains[army].LastUnitKilledBy = instigator.Army
+            end
             ArmyBrains[army]:AddUnitStat(self.UnitId, "lost", 1)
 
             -- awareness of instigator that it killed a unit, but it can also be a projectile or nil

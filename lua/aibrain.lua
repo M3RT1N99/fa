@@ -65,8 +65,9 @@ local cachedPlatoonUnit = {}
 ---@field BrainType 'Human' | 'AI'
 ---@field CustomUnits { [string]: EntityId[] }
 ---@field CommanderKilledBy Army        # Which army last killed one of our commanders. Used for transfering to killer in `demoralization` (Assassination) and `decapitation` victory.
+---@field CommanderDamagedBy Army       # Which enemy army last damaged one of our commanders. Counts as the killer when we self-destruct the commander.
 ---@field CommanderKilledTick number    # When one of our commanders last died. Used for transfering to killer in `decapitation` victory.
----@field LastUnitKilledBy Army         # Which army last killed one of our units. Used for transfering to killer in other victory conditions.
+---@field LastUnitKilledBy Army         # Which other army last killed one of our units. Used for transfering to killer in other victory conditions.
 ---@field Army integer # Cached `GetArmyIndex` engine call
 ---@field PendingResourceGifts { Tick: integer, [ResourceType]: number } # Given with `GiveResource` on `Tick`, which reaches storage on the next tick
 AIBrain = Class(FactoryManagerBrainComponent, StatManagerBrainComponent, JammerManagerBrainComponent,

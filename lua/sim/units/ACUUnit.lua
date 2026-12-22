@@ -70,6 +70,11 @@ ACUUnit = ClassUnit(CommandUnit) {
     OnDamage = function(self, instigator, amount, vector, damageType)
         if self.CanTakeDamage and damageType ~= "TreeForce" and damageType ~= "TreeFire" then
             self.LastTickDamaged = GetGameTick()
+
+            local attackerArmy = instigator.Army
+            if attackerArmy and IsEnemy(self.Army, attackerArmy) then
+                self.Brain.CommanderDamagedBy = attackerArmy
+            end
         end
 
         CommandUnit.OnDamage(self, instigator, amount, vector, damageType)
@@ -143,8 +148,15 @@ ACUUnit = ClassUnit(CommandUnit) {
                 end
             end
         end
-        self.Brain.CommanderKilledBy = (instigator or self).Army
-        self.Brain.CommanderKilledTick = GetGameTick()
+
+        -- self-destructing does not deny the kill to the enemy that damaged us
+        local brain = self.Brain
+        local killerArmy = (instigator or self).Army
+        if killerArmy == self.Army then
+            killerArmy = brain.CommanderDamagedBy or killerArmy
+        end
+        brain.CommanderKilledBy = killerArmy
+        brain.CommanderKilledTick = GetGameTick()
     end,
 
     ---@param self ACUUnit
