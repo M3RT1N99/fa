@@ -103,6 +103,16 @@ SemiBallisticComponent = ClassSimple {
 
         local turnTime = deltaY/self:AverageVerticalVelocityThroughTurn(targetAngle, currentAngle)
         local degreesPerSecond = MathAbs(targetAngle - currentAngle)/turnTime * 180/MathPi        
+
+        -- a missile with a low launch angle needs a lot of ground to climb to a target that is higher than the launcher.
+        -- End the turn early if it takes more ground than there is, or the missile is still above the target when it
+        -- gets there. As the missile still accelerates it covers less than this, which leaves room for the final turn
+        local turnDistance = deltaY * (MathSin(targetAngle) - MathSin(currentAngle)) / (MathCos(currentAngle) - MathCos(targetAngle))
+        local horizontalDistance = self:HorizontalDistanceToTarget()
+        if turnDistance > horizontalDistance then
+            turnTime = turnTime * horizontalDistance / turnDistance
+        end
+
         return degreesPerSecond, turnTime
     end,
 
