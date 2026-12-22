@@ -1042,6 +1042,18 @@ options = {
             },
 
             {
+                title = "<LOC options_show_ping_names_title>Show Player Names on Pings",
+                key = 'show_ping_names',
+                type = 'toggle',
+                default = 0,
+                custom = {
+                    states = {
+                        { text = "<LOC _Off>", key = 0 },
+                        { text = "<LOC _On>", key = 1 },
+                    },
+                },
+            },
+            {
                 title = "<LOC OPTIONS_0109>Always Show Strategic Icons",
                 key = 'strat_icons_always_on',
                 type = 'toggle',

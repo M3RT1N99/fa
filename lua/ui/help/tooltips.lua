@@ -1062,6 +1062,10 @@ Tooltips = {
         title = '<LOC OPTIONS_0241>Display More Unit Stats',
         description = '<LOC OPTIONS_0267>Displays Shield Hp, Regen rate, Hp Regen rate and Build rate. Adapted from Total Veterancy by Eni.',
     },
+    options_show_ping_names = {
+        title = "<LOC options_show_ping_names_title>Show Player Names on Pings",
+        description = "<LOC options_show_ping_names_description>Shows the name of the player above their pings.",
+    },
     options_gui_render_custom_names = {
         title = '<LOC OPTIONS_0242>Always Show Custom Names',
         description = '<LOC OPTIONS_0268>Toggle display of custom names. Enabled by default.',
