@@ -26,6 +26,7 @@ local EscapeHandler = import("/lua/ui/dialogs/eschandler.lua")
 dialog = false
 local currentPage = nil
 local curGrid = nil
+local curGridTop = 0
 local curInfo = nil
 local elapsedTime = nil
 local curType = nil
@@ -37,6 +38,9 @@ local curScore = nil
 local campaignScore = ''
 
 scoreScreenActive = false
+
+-- the number of player rows that fit between the column headers and the data type buttons
+local maxGridRows = 8
 
 -- '<LOC SCORE_0058>Debrief'
 -- '<LOC SCORE_0059>Combat Report'
@@ -178,7 +182,7 @@ local function UpdateDisplay()
 
     if curGrid then
         for index, gridRow in ipairs(curGrid) do
-            local curPlayerIndex = sortOrder[index].infoIndex
+            local curPlayerIndex = sortOrder[index + curGridTop].infoIndex
             local info = curInfo[curPlayerIndex]
             gridRow.color:SetSolidColor(info.color)
             gridRow.factionIcon:SetTexture(UIUtil.SkinnableFile(UIUtil.GetFactionIcon(info.faction)))
@@ -716,20 +720,32 @@ function CreateSkirmishScreen(victory, showCampaign, operationVictoryTable)
 
             -- clear out existing grid so we can have fresh data
             curGrid = {}
+            curGridTop = 0
 
             -- set up a row for each player (well each army at least)
             -- layouts may have to change based on team?
             local armiesInfo = GetArmiesTable()
 
+            local playerList = Group(gridGroup, "scorePlayerList")
+            LayoutHelpers.AtLeftTopIn(playerList, gridGroup, -10, 50)
+
             local prev = false
             local index = 1
+            local playerCount = 0
             for i, armyInfo in armiesInfo.armiesTable do
                 if not armyInfo.civilian and armyInfo.showScore then
-                    local armyBg = Bitmap(gridGroup, UIUtil.SkinnableFile('/scx_menu/score-victory-defeat/player-back_bmp.dds'))
+                    playerCount = playerCount + 1
+                    -- the players beyond the last row are reached by scrolling
+                    if playerCount > maxGridRows then
+                        continue
+                    end
+
+                    local armyBg = Bitmap(playerList, UIUtil.SkinnableFile('/scx_menu/score-victory-defeat/player-back_bmp.dds'))
                     if prev then
                         LayoutHelpers.Below(armyBg, prev, -5)
                     else
-                        LayoutHelpers.AtLeftTopIn(armyBg, gridGroup, -10, 50)
+                        LayoutHelpers.AtLeftTopIn(armyBg, playerList)
+                        playerList.Right:Set(armyBg.Right)
                     end
                     prev = armyBg
 
@@ -759,6 +775,46 @@ function CreateSkirmishScreen(victory, showCampaign, operationVictoryTable)
                     end
                     index = index + 1
                 end
+            end
+
+            if prev then
+                playerList.Bottom:Set(prev.Bottom)
+            end
+
+            if playerCount > maxGridRows then
+                playerList.GetScrollValues = function(self, axis)
+                    return 0, playerCount, curGridTop, curGridTop + maxGridRows
+                end
+
+                playerList.ScrollLines = function(self, axis, delta)
+                    self:ScrollSetTop(axis, curGridTop + math.floor(delta))
+                end
+
+                playerList.ScrollPages = function(self, axis, delta)
+                    self:ScrollSetTop(axis, curGridTop + math.floor(delta) * maxGridRows)
+                end
+
+                playerList.ScrollSetTop = function(self, axis, top)
+                    top = math.max(math.min(math.floor(top), playerCount - maxGridRows), 0)
+                    if top == curGridTop then return end
+                    curGridTop = top
+                    UpdateDisplay()
+                end
+
+                playerList.IsScrollable = function(self, axis)
+                    return true
+                end
+
+                playerList.HandleEvent = function(self, event)
+                    if event.Type == 'WheelRotation' then
+                        self:ScrollLines(nil, event.WheelRotation > 0 and -1 or 1)
+                        return true
+                    end
+                end
+
+                -- the panel has no room beside the rows, so the scrollbar covers their right end
+                local scrollbar = UIUtil.CreateVertScrollbarFor(playerList, -23)
+                scrollbar.Depth:Set(function() return playerList.Depth() + 10 end)
             end
 
             -- set up data type buttons
