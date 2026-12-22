@@ -1303,6 +1303,11 @@ function DirectionsFrom(layer, origin, distance, threshold, cache)
         cache[k] = nil
     end
 
+    -- the section of the origin can be surrounded by unpathable terrain
+    if head == 1 then
+        return nil, 'NoResults'
+    end
+
     return cache, head - 1
 end
 
