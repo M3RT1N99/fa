@@ -156,7 +156,11 @@ function DecreaseBuildCountInQueue(unitIndex, count)
     end
 end
 
-function IssueUpgradeOrders(units, bpid)
+--- Orders the selected units to upgrade to a blueprint, with all of the upgrades in between
+---@param units UserUnit[]
+---@param bpid UnitId
+---@param isQueueReset? boolean     # the queue was reset right before, which leaves only what is being built
+function IssueUpgradeOrders(units, bpid, isQueueReset)
     local itembp = __blueprints[bpid]
     local upgrades = {}
     local chain = {}
@@ -177,8 +181,20 @@ function IssueUpgradeOrders(units, bpid)
         return
     end
 
+    -- do not order what the unit is upgrading to already. We only know the queue of a single selected unit
+    local queued = {}
+    if table.getn(units) == 1 then
+        for index, item in currentCommandQueue or {} do
+            if not isQueueReset or (index == 1 and units[1]:GetWorkProgress() > 0) then
+                queued[item.id] = true
+            end
+        end
+    end
+
     for _, o in upgrades[unitid] do
-        IssueBlueprintCommand("UNITCOMMAND_Upgrade", o, 1, false)
+        if not queued[o] then
+            IssueBlueprintCommand("UNITCOMMAND_Upgrade", o, 1, false)
+        end
     end
 end
 
@@ -1454,7 +1470,7 @@ function OnClickHandler(button, modifiers)
             end
 
             if performUpgrade then
-                IssueUpgradeOrders(sortedOptions.selection, item.id)
+                IssueUpgradeOrders(sortedOptions.selection, item.id, modifiers.Alt)
             else
                 if itembp.Physics.MotionType == 'RULEUMT_None' or EntityCategoryContains(categories.NEEDMOBILEBUILD, item.id) then
                     -- Stationary means it needs to be placed, so go in to build mobile mode
