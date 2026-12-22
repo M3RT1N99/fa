@@ -1155,6 +1155,12 @@ function GetPositionsInRadius(layer, position, distance, thresholdSize, cache)
 
         -- see if the section exists in the layer/grid that we're interested in
         if FindSection(grid, sectionCenter) then
+            -- an unpathable center passes too when it is next to a pathable leaf, use that leaf instead
+            local leaf = FindLeaf(grid, sectionCenter)
+            if grid:FindLeafXZ(sectionCenter[1], sectionCenter[3]) ~= leaf then
+                sectionCenter = { leaf.px, GetSurfaceHeight(leaf.px, leaf.pz), leaf.pz }
+            end
+
             cache[head] = sectionCenter
             head = head + 1
         end
