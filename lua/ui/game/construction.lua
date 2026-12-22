@@ -156,7 +156,11 @@ function DecreaseBuildCountInQueue(unitIndex, count)
     end
 end
 
-function IssueUpgradeOrders(units, bpid)
+--- Orders the selected units to upgrade to a blueprint, with all of the upgrades in between
+---@param units UserUnit[]
+---@param bpid UnitId
+---@param isQueueReset? boolean     # the queue was reset right before, which leaves only what is being built
+function IssueUpgradeOrders(units, bpid, isQueueReset)
     local itembp = __blueprints[bpid]
     local upgrades = {}
     local chain = {}
@@ -177,8 +181,20 @@ function IssueUpgradeOrders(units, bpid)
         return
     end
 
+    -- do not order what the unit is upgrading to already. We only know the queue of a single selected unit
+    local queued = {}
+    if table.getn(units) == 1 then
+        for index, item in currentCommandQueue or {} do
+            if not isQueueReset or (index == 1 and units[1]:GetWorkProgress() > 0) then
+                queued[item.id] = true
+            end
+        end
+    end
+
     for _, o in upgrades[unitid] do
-        IssueBlueprintCommand("UNITCOMMAND_Upgrade", o, 1, false)
+        if not queued[o] then
+            IssueBlueprintCommand("UNITCOMMAND_Upgrade", o, 1, false)
+        end
     end
 end
 
@@ -214,9 +230,16 @@ function CreateTab(parent, id, onCheckFunc)
     btn.disabledGroup = Group(parent)
     btn.disabledGroup.Depth:Set(function() return btn.Depth() + 1 end)
 
+    -- a checkbox has no rollover event like a button does, tabs that show something on rollover override this
+    btn.OnRolloverEvent = function(self, event)
+    end
+
     btn.HandleEvent = function(self, event)
         if event.Type == 'MouseEnter' then
             PlaySound(Sound({Bank = 'Interface', Cue = 'UI_Tab_Rollover_02'}))
+            self:OnRolloverEvent('enter')
+        elseif event.Type == 'MouseExit' then
+            self:OnRolloverEvent('exit')
         elseif event.Type == 'ButtonPress' then
             PlaySound(Sound({Bank = 'Interface', Cue = 'UI_Tab_Click_02'}))
         end
@@ -421,7 +444,6 @@ function CreateTabs(type)
         local selection = sortedOptions.selection
         local enhancements = selection[1]:GetBlueprint().Enhancements
         local enhCommon = import("/lua/enhancementcommon.lua")
-        local enhancementPrefixes = {Back = 'b-', LCH = 'la-', RCH = 'ra-'}
         local newTabs = {}
         if enhancements.Slots then
             local tabIndex = 1
@@ -430,21 +452,18 @@ function CreateTabs(type)
                     controls.tabs[tabIndex] = CreateTab(controls.constructionGroup, nil, OnNestedTabCheck)
                 end
                 controls.tabs[tabIndex].tooltipKey = enhancementTooltips[slotName]
+                local tabSlot = slotName -- the loop's variable is gone by the time of the event
                 controls.tabs[tabIndex].OnRolloverEvent = function(self, event)
                     if event == 'enter' then
                         local existing = enhCommon.GetEnhancements(selection[1]:GetEntityId())
-                        if existing[slotName] then
-                            local enhancement = enhancements[existing[slotName]]
-                            local icon = enhancements[existing[slotName]].Icon
+                        local enhancement = existing and enhancements[existing[tabSlot]]
+                        if enhancement then
+                            local icon = enhancement.Icon
                             local bpID = selection[1]:GetBlueprint().BlueprintId
-                            local enhName = existing[slotName]
-                            local texture = "/textures/ui/common" .. GetEnhancementPrefix(bpID, enhancementPrefixes[slotName] .. icon)
-                            UnitViewDetail.ShowEnhancement(enhancement, bpID, icon, texture, sortedOptions.selection[1])
+                            UnitViewDetail.ShowEnhancement(enhancement, bpID, icon, GetEnhancementPrefix(bpID, icon), selection[1])
                         end
                     elseif event == 'exit' then
-                        if existing[slotName] then
-                            UnitViewDetail.Hide()
-                        end
+                        UnitViewDetail.Hide()
                     end
                 end
                 Tooltip.AddControlTooltip(controls.tabs[tabIndex], enhancementTooltips[slotName])
@@ -1451,7 +1470,7 @@ function OnClickHandler(button, modifiers)
             end
 
             if performUpgrade then
-                IssueUpgradeOrders(sortedOptions.selection, item.id)
+                IssueUpgradeOrders(sortedOptions.selection, item.id, modifiers.Alt)
             else
                 if itembp.Physics.MotionType == 'RULEUMT_None' or EntityCategoryContains(categories.NEEDMOBILEBUILD, item.id) then
                     -- Stationary means it needs to be placed, so go in to build mobile mode
@@ -1513,14 +1532,32 @@ function OnClickHandler(button, modifiers)
         end
     elseif item.type == 'attachedunit' then
         if modifiers.Left then
-            -- Toggling selection of the entity
-            button:ToggleOverride()
+            local units = item.units
+            local total = table.getn(units)
+            local selected = item.selectedCount or 0
 
-            -- Add or Remove the entity to the session selection
-            if button:GetOverrideEnabled() then
-                AddToSessionExtraSelectList(item.unit)
-            else
-                RemoveFromSessionExtraSelectList(item.unit)
+            -- Add or remove all of them, or add as many as the same modifiers remove from a stack of selected units
+            local count = selected > 0 and 0 or total
+            if total > 1 and (modifiers.Shift or modifiers.Ctrl) then
+                local more = (modifiers.Shift and modifiers.Ctrl and 10) or (modifiers.Ctrl and 5) or 1
+                count = math.min(selected + more, total)
+            end
+
+            for i = selected + 1, count do
+                if not IsDestroyed(units[i]) then
+                    AddToSessionExtraSelectList(units[i])
+                end
+            end
+            for i = count + 1, selected do
+                if not IsDestroyed(units[i]) then
+                    RemoveFromSessionExtraSelectList(units[i])
+                end
+            end
+
+            item.selectedCount = count
+            button:SetOverrideEnabled(count > 0)
+            if total > 1 then
+                button.Count:SetText(count > 0 and count < total and (count .. '/' .. total) or total)
             end
         end
     elseif item.type == 'templates' then
@@ -2462,8 +2499,24 @@ function SetSecondaryDisplay(type)
         elseif type == 'attached' then
             local attachedUnits = EntityCategoryFilterDown(categories.MOBILE, GetAttachedUnitsList(sortedOptions.selection))
             if attachedUnits and not table.empty(attachedUnits) then
-                for _, v in attachedUnits do
-                    table.insert(data, {type = 'attachedunit', id = v:GetBlueprint().BlueprintId, unit = v})
+                if table.empty(EntityCategoryFilterOut(categories.CARRIER, sortedOptions.selection)) then
+                    -- carriers hold a lot of units, stack those of the same type
+                    local unitsByType = {}
+                    for _, v in attachedUnits do
+                        local id = v:GetBlueprint().BlueprintId
+                        unitsByType[id] = unitsByType[id] or {}
+                        table.insert(unitsByType[id], v)
+                    end
+
+                    insertIntoTableLowestTechFirst(unitsByType, data, false, false)
+                    for _, item in data do
+                        item.type = 'attachedunit'
+                        item.count = table.getn(item.units)
+                    end
+                else
+                    for _, v in attachedUnits do
+                        table.insert(data, {type = 'attachedunit', id = v:GetBlueprint().BlueprintId, unit = v, units = {v}, count = 1})
+                    end
                 end
             end
             controls.secondaryProgress:SetAlpha(0, true)

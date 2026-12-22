@@ -52,7 +52,8 @@ WatchedValueTable = ClassSimple {
                         LOG(msg)
                     end
                 end
-                return value()
+                -- like any other table, there is nothing at a key that isn't there
+                return value and value()
             end,
 
             -- Insert to a wvt. Triggers the event listener on the WatchedValue.

@@ -78,18 +78,39 @@ local function ConfirmNewKeyMap()
     end
 end
 
+--- Returns the key of a shift action that belongs to a key of the action itself, e.g. 'Shift-A' of 'shift_attack' for
+--- 'A' of 'attack'
+---@param target table      # shift action
+---@param action string
+---@param key string
+---@return string?
+local function FindShiftKey(target, action, key)
+    if table.getn(KeyMapper.GetActionKeys(action)) <= 1 then
+        return target.key
+    end
+
+    local shiftKey = KeyMapper.NormalizeKeyBinding('Shift-' .. key)
+    for _, targetKey in KeyMapper.GetActionKeys(target.name) do
+        if KeyMapper.NormalizeKeyBinding(targetKey) == shiftKey then
+            return targetKey
+        end
+    end
+end
+
 local function ClearActionKey(action, currentKey)
-    KeyMapper.ClearUserKeyMapping(currentKey)
     -- auto-clear shift action, e.g. 'shift_attack' for 'attack' action
     local target = KeyMapper.GetShiftAction(action, 'orders')
-    if target and target.key then
-        KeyMapper.ClearUserKeyMapping(target.key)
+    local shiftKey = target and currentKey and FindShiftKey(target, action, currentKey)
+
+    KeyMapper.ClearUserKeyMapping(currentKey)
+    if shiftKey then
+        KeyMapper.ClearUserKeyMapping(shiftKey)
     end
 end
 
 local function EditActionKey(parent, action, currentKey)
     local dialogContent = Group(parent)
-    LayoutHelpers.SetDimensions(dialogContent, 400, 170)
+    LayoutHelpers.SetDimensions(dialogContent, currentKey and 480 or 400, 170)
 
     local keyPopup = Popup(popup, dialogContent)
 
@@ -164,7 +185,12 @@ local function EditActionKey(parent, action, currentKey)
         oldHandleEvent(self, event)
     end
 
-    local function AssignKey()
+    --- Assigns the key to the action
+    ---@param replacedKey? string   # key of the action that is no longer used
+    local function AssignKey(replacedKey)
+        if not keyPattern then
+            return
+        end
 
         local function ClearShiftKey()
             KeyMapper.ClearUserKeyMapping("Shift-" .. keyPattern)
@@ -172,12 +198,13 @@ local function EditActionKey(parent, action, currentKey)
         end
 
         local function MapKey()
-            KeyMapper.SetUserKeyMapping(keyPattern, currentKey, action)
-
             -- auto-assign shift action, e.g. 'shift_attack' for 'attack' action
             local target = KeyMapper.GetShiftAction(action, 'orders')
+            local replacedShiftKey = target and replacedKey and FindShiftKey(target, action, replacedKey)
+
+            KeyMapper.SetUserKeyMapping(keyPattern, replacedKey, action)
             if target and not KeyMapper.ContainsKeyModifiers(keyPattern) then
-                KeyMapper.SetUserKeyMapping('Shift-' .. keyPattern, target.key, target.name)
+                KeyMapper.SetUserKeyMapping('Shift-' .. keyPattern, replacedShiftKey, target.name)
             end
 
             -- checks if hotbuild modifier keys are conflicting with already mapped actions
@@ -214,8 +241,23 @@ local function EditActionKey(parent, action, currentKey)
     end
 
     okButton.OnClick = function(self, modifiers)
-        AssignKey()
+        AssignKey(currentKey)
         keyPopup:Close()
+    end
+
+    if currentKey then
+        local addButton = UIUtil.CreateButtonWithDropshadow(dialogContent, '/BUTTON/medium/', "<LOC key_binding_0027>Add Key")
+        LayoutHelpers.AtBottomIn(addButton, dialogContent, 15)
+        LayoutHelpers.AtHorizontalCenterIn(addButton, dialogContent)
+        Tooltip.AddControlTooltip(addButton,
+            {
+                text = "<LOC key_binding_0027>Add Key",
+                body = '<LOC key_binding_0028>Assigns the key in addition to the current one, instead of replacing it'
+            })
+        addButton.OnClick = function(self, modifiers)
+            AssignKey()
+            keyPopup:Close()
+        end
     end
 end
 
@@ -926,8 +968,11 @@ function SortData(dataTable)
                 if a.type == 'entry' and b.type == 'entry' then
                     if string.lower(a.text) ~= string.lower(b.text) then
                         return string.lower(a.text) < string.lower(b.text)
-                    else
+                    elseif a.action ~= b.action then
                         return a.action < b.action
+                    else
+                        -- the same action with several keys
+                        return (a.key or '') < (b.key or '')
                     end
                 else
                     return a.id < b.id
@@ -940,7 +985,7 @@ end
 -- format all key data, group them based on key category or default to none category and finally sort all keys
 function FormatData()
     local keyData = {}
-    local keyLookup = KeyMapper.GetKeyLookup()
+    local keysByAction = KeyMapper.GetKeysByAction()
     local keyActions = KeyMapper.GetKeyActions()
 
     -- reset previously formated key actions in all groups because they might have been re-mapped
@@ -950,7 +995,6 @@ function FormatData()
     -- group game keys and key defined in mods by their key category
     for k, v in keyActions do
         local category = string.lower(v.category or 'none')
-        local keyForAction = keyLookup[k]
 
         -- create header if it doesn't exist
         if not keyGroups[category] then
@@ -962,16 +1006,19 @@ function FormatData()
             keyGroups[category].text = v.category or keyCategories['none'].text
         end
 
-        local data = {
-            action = k,
-            key = keyForAction,
-            keyText = FormatKeyName(keyForAction),
-            category = category,
-            order = keyGroups[category].order,
-            text = KeyMapper.GetActionName(k),
-            wikiURL = v.wikiURL
-        }
-        table.insert(keyGroups[category].actions, data)
+        -- a line for each key of the action, or a single one without a key
+        for _, keyForAction in keysByAction[k] or { false } do
+            local data = {
+                action = k,
+                key = keyForAction or nil,
+                keyText = FormatKeyName(keyForAction),
+                category = category,
+                order = keyGroups[category].order,
+                text = KeyMapper.GetActionName(k),
+                wikiURL = v.wikiURL
+            }
+            table.insert(keyGroups[category].actions, data)
+        end
     end
     -- flatten all key actions to a list separated by a header with info about key category
     local index = 1

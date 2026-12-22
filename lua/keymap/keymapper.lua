@@ -311,7 +311,26 @@ function GenerateHotbuildModifiers()
     return modifiers
 end
 
--- Returns action names mapped to keys
+--- Returns all keys of each action that has any
+---@return table<string, string[]>
+function GetKeysByAction()
+    local ret = {}
+    for key, action in GetCurrentKeyMap() do
+        ret[action] = ret[action] or {}
+        table.insert(ret[action], key)
+    end
+
+    return ret
+end
+
+--- Returns all keys of an action
+---@param action string
+---@return string[]
+function GetActionKeys(action)
+    return GetKeysByAction()[action] or {}
+end
+
+-- Returns action names mapped to keys, to one of them if an action has several
 function GetKeyLookup()
     local currentKeyMap = GetCurrentKeyMap()
 

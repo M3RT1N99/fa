@@ -790,13 +790,15 @@ function OnUserPause(pause)
             if pause then
                 SessionSendChatMessage(import('/lua/ui/game/clientutils.lua').GetAll(), {
                     to = 'all',
-                    text = 'Paused the game',
+                    text = '<LOC pause_0003>Paused the game',
+                    Args = {}, -- translated by the receiver
                     Chat = true,
                 })
             else
                 SessionSendChatMessage(import('/lua/ui/game/clientutils.lua').GetAll(), {
                     to = 'all',
-                    text = 'Resumed the game',
+                    text = '<LOC pause_0004>Resumed the game',
+                    Args = {}, -- translated by the receiver
                     Chat = true,
                 })
             end

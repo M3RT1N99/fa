@@ -47,7 +47,6 @@ local EscapeHandler = import("/lua/ui/dialogs/eschandler.lua")
 local CountryTooltips = import("/lua/ui/help/tooltips-country.lua").tooltip
 local SetUtils = import("/lua/system/setutils.lua")
 local JSON = import("/lua/system/dkson.lua").json
-local UTF =  import("/lua/utf.lua")
 -- Uveso - aitypes inside aitypes.lua are now also available as a function.
 local aitypes
 local AIKeys = {}
@@ -287,7 +286,7 @@ local GUI
 local localPlayerID
 ---@type GameData | WatchedGameData
 local gameInfo
-local lastKickMessage = UTF.UnescapeString(Prefs.GetFromCurrentProfile('lastKickMessage') or "")
+local lastKickMessage = ""
 
 local defaultMode =(HasCommandLineArg("/windowed") and "windowed") or Prefs.GetFromCurrentProfile('options').primary_adapter
 local windowedMode = defaultMode == "windowed" or (HasCommandLineArg("/windowed"))
@@ -655,15 +654,15 @@ local function DoSlotBehavior(slot, key, name)
     elseif key == 'remove_to_kik' then
         if gameInfo.PlayerOptions[slot].Human then
             local kickMessage = function(self, str)
-                local msg
-
-                msg = "\n Kicked by host. \n Reason: " .. str
+                local msg = "KickedByHost"
+                if str ~= "" then
+                    msg = "\n Kicked by host. \n Reason: " .. str
+                end
 
                 SendSystemMessage("lobui_0756", gameInfo.PlayerOptions[slot].PlayerName)
                 lobbyComm:EjectPeer(gameInfo.PlayerOptions[slot].OwnerID, msg)
 
-                -- Save message for next time
-                Prefs.SetToCurrentProfile('lastKickMessage', UTF.EscapeString(str))
+                -- Suggest the same reason for the next one in this lobby
                 lastKickMessage = str
             end
 
@@ -697,6 +696,7 @@ function Reset()
     singlePlayer = false
     GUI = nil
     localPlayerID = nil
+    lastKickMessage = ""
     availableMods = {}
     selectedUIMods = Mods.GetSelectedUIMods()
     selectedSimMods = Mods.GetSelectedSimMods()
@@ -1374,6 +1374,11 @@ function ClearSlotInfo(slotIndex)
 end
 
 function IsColorFree(colorIndex, currentSlotNumber)
+    -- a color that doesn't exist can't be given to anyone
+    if not gameColors.PlayerColors[colorIndex] then
+        return false
+    end
+
     for id, player in gameInfo.PlayerOptions:pairs() do
         if player.PlayerColor == colorIndex then
             if currentSlotNumber then
@@ -5172,6 +5177,24 @@ local FromSubjectOrHost = function(data)
     return false
 end
 
+-- The interface looks these up in tables. A value that isn't in there raises an error whenever the slot is drawn.
+local function IsValidTeam(team)
+    return teamIcons[team] ~= nil
+end
+
+local function IsValidFaction(faction)
+    -- the one after the last faction is a random one
+    return FactionData.Factions[faction] ~= nil or faction == table.getn(FactionData.Factions) + 1
+end
+
+--- What players can change about themselves via `PlayerOptions`, with a check of the value. For the color there is a
+--- separate request, and the rest is fixed once they join.
+local PlayerControlledOptions = {
+    Team = IsValidTeam,
+    Faction = IsValidFaction,
+    Ready = function(ready) return type(ready) == 'boolean' end,
+}
+
 ---@class UIlobbyMessageHandlers
 local MessageHandlers = {
     -- Update player options. Either the host reconfiguring, or users tweaking their own settings.
@@ -5186,11 +5209,12 @@ local MessageHandlers = {
                     elseif gameInfo.PlayerOptions[data.Slot].OwnerID ~= data.SenderID then
                         WARN("Attempt to set option on unowned slot.")
                         return false
+                    elseif not (PlayerControlledOptions[key] and PlayerControlledOptions[key](val)) then
+                        WARN("Attempt to set an invalid option or value.")
+                        return false
                     end
                 end
             end
-
-            -- TODO: Players may not change *all* of their own options...
 
             return true
         end,
@@ -5316,11 +5340,32 @@ local MessageHandlers = {
                 return false
             end
 
+            if type(data.PlayerOptions.DEV) != 'number' then
+                return false
+            end
+
+            if type(data.PlayerOptions.PL) != 'number' then
+                return false
+            end
+
             if type (data.PlayerOptions.NG) != 'number' then
                 return false
             end
 
-            if type(data.PlayerOptions.Faction) != 'number' then
+            if not IsValidFaction(data.PlayerOptions.Faction) then
+                return false
+            end
+
+            if not IsValidTeam(data.PlayerOptions.Team) then
+                return false
+            end
+
+            if data.PlayerOptions.Country and type(data.PlayerOptions.Country) != 'string' then
+                return false
+            end
+
+            -- we look for the slot of a peer among the humans: any other would keep the slot after leaving
+            if data.PlayerOptions.Human != true then
                 return false
             end
 
@@ -5475,8 +5520,8 @@ local MessageHandlers = {
         end
     },
 
-    -- This is very insane and somewhat insecure...
     Peer_Really_Disconnected = {
+        Accept = IsFromHost,
         Handle = function(data)
             if data.Observ == false then
                 gameInfo.PlayerOptions[data.Slot] = nil
@@ -5956,8 +6001,9 @@ function InitLobbyComm(protocol, localPort, desiredPlayerName, localPlayerUID, n
                     Observ = false,
                 }
                 )
-                ClearSlotInfo(slot)
+                -- in this order, or else we draw the player who just left once more
                 gameInfo.PlayerOptions[slot] = nil
+                ClearSlotInfo(slot)
                 UpdateGame()
             end
         elseif IsObserver(peerID) then
@@ -7012,6 +7058,11 @@ function InitHostUtils()
         end,
 
         ConvertObserverToPlayer = function(fromObserverSlot, toPlayerSlot, ignoreMsg)
+            -- The request may come from someone who isn't an observer (any more), such as a second click on "go player".
+            if not gameInfo.Observers[fromObserverSlot] then
+                return
+            end
+
             -- If no slot is specified (user clicked "go player" button), select a default.
             if not toPlayerSlot or toPlayerSlot < 1 or toPlayerSlot > numOpenSlots then
                 toPlayerSlot = HostUtils.FindEmptySlot()
@@ -7028,16 +7079,14 @@ function InitHostUtils()
                     end
 
                     -- There are no AIs and no slots, so break out with a message
-                    if toPlayerSlot < 1 and gameInfo.Observers[fromObserverSlot] then
+                    if toPlayerSlot < 1 then
                         SendPersonalSystemMessage(gameInfo.Observers[fromObserverSlot].OwnerID, "lobui_0608")
                         return
                     end
                 end
             end
 
-            if not gameInfo.Observers[fromObserverSlot] then -- IF no Observer on the current slot : QUIT
-                return
-            elseif gameInfo.PlayerOptions[toPlayerSlot] then -- IF Player is in the target slot : QUIT
+            if gameInfo.PlayerOptions[toPlayerSlot] then -- IF Player is in the target slot : QUIT
                 return
             elseif gameInfo.ClosedSlots[toPlayerSlot] then -- IF target slot is Closed : QUIT
                 return

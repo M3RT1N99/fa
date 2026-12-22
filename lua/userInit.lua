@@ -28,6 +28,9 @@ if selectedlanguage ~= nil then
     doscript '/lua/system/Localization.lua'
 end
 
+-- Mods that got updated since the last time have another UID: do this before anything reads which ones are selected
+import("/lua/user/modselection.lua").UpdateModPreferences()
+
 -- Do we have SC_LuaDebugger window positions in the config ?
 if not GetPreference("Windows.Debug") then
     -- no, we set them to some sane defaults if they are missing. Othervise Debugger window is messed up

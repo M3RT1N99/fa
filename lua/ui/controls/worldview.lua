@@ -1121,6 +1121,45 @@ WorldView = ClassUI(moho.UIWorldView, Control, WorldViewShapeComponent, WorldVie
         end
     end,
 
+    --- Creates a text with the name of the player who did the ping, that stays above the location of it.
+    ---@param self WorldView
+    ---@param pingData SyncPingData
+    ---@return Text?
+    CreatePingName = function(self, pingData)
+        local army = GetArmiesTable().armiesTable[pingData.Owner + 1] -- zero-based to one-based
+        if not army then
+            return
+        end
+
+        local location = Vector(pingData.Location[1], pingData.Location[2], pingData.Location[3])
+        local offset = LayoutHelpers.ScaleNumber(24)
+
+        local name = UIUtil.CreateText(self, army.nickname, 14, UIUtil.bodyFont, true)
+        name:SetColor(army.color)
+        name:DisableHitTest()
+        name:SetNeedsFrameUpdate(true)
+        name.OnFrame = function(control, deltaTime)
+            local coords = self:Project(location)
+            if coords.x ~= control.ProjectedX or coords.y ~= control.ProjectedY then
+                control.ProjectedX = coords.x
+                control.ProjectedY = coords.y
+                control.Left:Set(math.floor(self.Left() + coords.x - control.Width() / 2))
+                control.Top:Set(math.floor(self.Top() + coords.y - control.Height() - offset))
+            end
+
+            -- what is outside of the view would cover the rest of the interface
+            local isOutside = control.Top() < self.Top() or control.Left() < self.Left() or
+                control.Right() > self.Right() or control.Bottom() > self.Bottom()
+            if control:IsHidden() ~= isOutside then
+                control:SetHidden(isOutside)
+            end
+        end
+
+        -- place it before it is drawn for the first time
+        name:OnFrame(0)
+        return name
+    end,
+
     ---@param self WorldView
     ---@param pingData SyncPingData
     DisplayPing = function(self, pingData)
@@ -1171,8 +1210,13 @@ WorldView = ClassUI(moho.UIWorldView, Control, WorldViewShapeComponent, WorldVie
                 end
                 table.insert(self.PingThreads, ForkThread(function()
                     local Arrow
+                    local Name
                     if not self._disableMarkers then
                         Arrow = self:CreateCameraIndicator(self, pingData.Location, pingData.ArrowColor)
+                        -- a marker has a name of its own
+                        if not pingData.Marker and Prefs.GetOption('show_ping_names') == 1 then
+                            Name = self:CreatePingName(pingData)
+                        end
                     end
                     for count = 1, pingData.Lifetime do
                         PingRing(1)
@@ -1181,6 +1225,7 @@ WorldView = ClassUI(moho.UIWorldView, Control, WorldViewShapeComponent, WorldVie
                         WaitSeconds(1)
                     end
                     if Arrow then Arrow:Destroy() end
+                    if Name then Name:Destroy() end
                 end))
             end
 
