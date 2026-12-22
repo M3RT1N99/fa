@@ -587,10 +587,18 @@ function WrapAndPlaceText(bp, builder, descID, control)
                     else
                         dest = dest.normal
                     end
-                    if dest[weapon.DisplayName] then
-                        dest[weapon.DisplayName].count = dest[weapon.DisplayName].count + 1
+                    -- lists keep the order of the blueprint, which starts with the main weapon
+                    local sameWeapon
+                    for _, other in dest do
+                        if other.info.DisplayName == weapon.DisplayName then
+                            sameWeapon = other
+                            break
+                        end
+                    end
+                    if sameWeapon then
+                        sameWeapon.count = sameWeapon.count + 1
                     else
-                        dest[weapon.DisplayName] = {info = weapon, count = 1}
+                        table.insert(dest, {info = weapon, count = 1})
                     end
                     if not dest.death then
                         totalWeaponCount = totalWeaponCount + 1
@@ -604,9 +612,9 @@ function WrapAndPlaceText(bp, builder, descID, control)
                     local totalIndirectFireDPS = 0
                     local totalNavalDPS = 0
                     local totalAADPS = 0
-                    for name, weapon in v.normal do
+                    for _, weapon in v.normal do
                         local info = weapon.info
-                        local weaponDetails1 = LOCStr(name)..' ('..GetWeaponCategoryText(info)..') '
+                        local weaponDetails1 = LOCStr(info.DisplayName)..' ('..GetWeaponCategoryText(info)..') '
                         if info.ManualFire then
                             weaponDetails1 = weaponDetails1..LOC('<LOC uvd_ManualFire>')
                         end
@@ -762,9 +770,9 @@ function WrapAndPlaceText(bp, builder, descID, control)
                         end
                     end
                     lines = {}
-                    for name, weapon in v.death do
+                    for _, weapon in v.death do
                         local info = weapon.info
-                        local weaponDetails = LOCStr(name)..' ('..LOCStr(info.WeaponCategory)..') '
+                        local weaponDetails = LOCStr(info.DisplayName)..' ('..LOCStr(info.WeaponCategory)..') '
                         if info.NukeInnerRingDamage then
                             weaponDetails = weaponDetails..LOCF('<LOC uvd_0014>Damage: %.8g - %.8g, Splash: %.3g - %.3g',
                                 info.NukeInnerRingDamage + info.NukeOuterRingDamage, info.NukeOuterRingDamage,
