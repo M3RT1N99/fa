@@ -1510,9 +1510,16 @@ end
 
 ---@param data CallbackModeratorEventData
 Callbacks.ModeratorEvent = function(data)
-    -- show up in the game logs
     local commandSourceNickname
     local commandSourceArmy = GetCurrentCommandSourceArmy()
+
+    -- the game log is visible in-game: do not tell players what their opponents are doing. The replay logs all events
+    local focusArmy = GetFocusArmy()
+    if commandSourceArmy and focusArmy != -1 and not (SessionIsReplay() or IsAlly(commandSourceArmy, focusArmy)) then
+        return
+    end
+
+    -- show up in the game logs
     if commandSourceArmy then
         commandSourceNickname = tostring(GetArmyBrain(commandSourceArmy).Nickname)
     else
