@@ -212,6 +212,24 @@ function LOCStr(str)
     return LOC('<LOC ls_'..id..'>'..str)
 end
 
+--- Returns the text for the category of a weapon. An 'Anti Navy' weapon that can't hit anything on the surface, like
+--- the depth charges of the Exodus, is called 'Anti Sub'.
+---@param weapon WeaponBlueprint
+---@return string
+local function GetWeaponCategoryText(weapon)
+    local category = weapon.WeaponCategory
+    local layerCaps = weapon.FireTargetLayerCapsTable
+    if category == 'Anti Navy' and layerCaps and not table.empty(layerCaps) then
+        for _, targetLayers in layerCaps do
+            if string.find(targetLayers, 'Water') then
+                return LOCStr(category)
+            end
+        end
+        return LOCStr('Anti Sub')
+    end
+    return LOCStr(category)
+end
+
 function GetShortDesc(bp)
     local desc = ''
     if bp.General.UnitName then
@@ -588,7 +606,7 @@ function WrapAndPlaceText(bp, builder, descID, control)
                     local totalAADPS = 0
                     for name, weapon in v.normal do
                         local info = weapon.info
-                        local weaponDetails1 = LOCStr(name)..' ('..LOCStr(info.WeaponCategory)..') '
+                        local weaponDetails1 = LOCStr(name)..' ('..GetWeaponCategoryText(info)..') '
                         if info.ManualFire then
                             weaponDetails1 = weaponDetails1..LOC('<LOC uvd_ManualFire>')
                         end
