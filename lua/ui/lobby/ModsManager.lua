@@ -301,6 +301,9 @@ function CreateDialog(parent, isHost, availableMods, saveBehaviour)
             import("/lua/mods.lua").SetSelectedMods(mods.activated)
         end
 
+        -- remember the names of what is selected now
+        import("/lua/user/modselection.lua").UpdateModPreferences()
+
         return mods.activated
     end
     UIUtil.MakeInputModal(dialogContent, function() SaveButton:OnClick() end, function() SaveButton:OnClick() end)
