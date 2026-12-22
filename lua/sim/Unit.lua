@@ -4839,8 +4839,12 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
     --- Orders without a callback in `UnitQueueDataToCommand` are dropped
     ---@see Unit.CanReissueCommandQueue
     ---@param self Unit
-    ReissueCommandQueue = function(self)
+    ---@param target? Entity     # Replaces the target of the current order
+    ReissueCommandQueue = function(self, target)
         local queue = self:GetCommandQueue()
+        if target and queue[1] then
+            queue[1].target = target
+        end
         IssueToUnitClearCommands(self)
         local units = { self }
         for _, order in queue do

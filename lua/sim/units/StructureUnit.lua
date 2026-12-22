@@ -635,6 +635,21 @@ StructureUnit = ClassUnit(Unit, BlinkingLightsUnitComponent) {
                         IssueToUnitGuard(guard, self)
                     end
                 end
+
+                -- The same happens to units that repair the structure without guarding it, such as engineers that just helped to
+                -- construct it: the engine compares the health of the shield, but the focus of the structure is the upgrade by now
+                for _, repairer in self.Repairers do
+                    if not repairer.Dead and repairer:GetFocusUnit() == self and not repairer:GetGuardedUnit() then
+                        local queue = repairer:GetCommandQueue()
+                        if repairer:CanReissueCommandQueue() then
+                            local isRepairOrder = queue[1].target == self
+                            repairer:ReissueCommandQueue(isRepairOrder and unitBeingBuilt or nil)
+                        elseif table.getn(queue) == 1 then
+                            -- engineering stations and their drones find the upgrade on their own
+                            IssueToUnitClearCommands(repairer)
+                        end
+                    end
+                end
             end
         end
 
