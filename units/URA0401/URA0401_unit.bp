@@ -419,7 +419,6 @@ UnitBlueprint{
             Audio = {
                 Fire = Sound { Bank = 'URAWeapon', Cue = 'URA0303_Missile_Nanite', LodCutoff = 'Weapon_LodCutoff' },
             },
-            AutoInitiateAttackCommand = true,
             BallisticArc = "RULEUBA_None",
             CannotAttackGround = true,
             CollideFriendly = false,

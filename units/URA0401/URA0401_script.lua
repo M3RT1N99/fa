@@ -21,7 +21,19 @@ URA0401 = ClassUnit(CAirUnit) {
         HeavyBolter = ClassWeapon(CDFHeavyElectronBolterWeapon) {},
         HeavyBolterBack = ClassWeapon(CDFHeavyElectronBolterWeapon) {},
         AAMissile01 = ClassWeapon(CAAMissileNaniteWeapon) {},
-        AAMissile02 = ClassWeapon(CAAMissileNaniteWeapon) {},
+        AAMissile02 = ClassWeapon(CAAMissileNaniteWeapon) {
+            -- During an attack order the engine finds no targets for `AAMissile01`, as that weapon has
+            -- `AutoInitiateAttackCommand` set. Give it our target, so that both launchers fire
+            ---@param self CAAMissileNaniteWeapon
+            OnWeaponFired = function(self)
+                CAAMissileNaniteWeapon.OnWeaponFired(self)
+
+                local unit = self.unit
+                if unit:IsUnitState('Attacking') then
+                    self:TransferTarget(unit.WeaponInstances['AAMissile01'])
+                end
+            end,
+        },
     },
 
     MovementAmbientExhaustBones = {
