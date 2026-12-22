@@ -3735,7 +3735,9 @@ Platoon = Class(moho.platoon_methods) {
         end
 
         eng.NotBuildingThread = nil
-        if not eng.Dead and eng:IsIdleState() and not tableEmpty(eng.EngineerBuildQueue) and eng.PlatoonHandle then
+
+        -- a platoon with a state machine has no such callbacks: the engineer got another task, and the queue is of the old one
+        if not eng.Dead and eng:IsIdleState() and not tableEmpty(eng.EngineerBuildQueue) and eng.PlatoonHandle.SetupEngineerCallbacks then
             eng.PlatoonHandle.SetupEngineerCallbacks(eng)
             if not eng.ProcessBuild then
                 eng.ProcessBuild = eng:ForkThread(eng.PlatoonHandle.ProcessBuildCommand, true)
