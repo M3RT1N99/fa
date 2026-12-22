@@ -343,6 +343,7 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
         local numNukes = unit:GetNukeSiloAmmoCount() -- nuclear missiles; SML or SMD
         local numTacMsl = unit:GetTacticalSiloAmmoCount()
         local massKilled = unit.VetExperience
+        local kills = unit:GetStat('KILLS', 0).Value
         local unitHealth = unit:GetHealth()
         local tarmacs = unit--[[@as StructureUnit]].TarmacBag
         local shieldIsOn = false
@@ -493,6 +494,10 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
 
         if massKilled and massKilled > 0 then
             newUnit:CalculateVeterancyLevelAfterTransfer(massKilled, true)
+        end
+
+        if kills > 0 then
+            newUnit:UpdateStat('KILLS', kills)
         end
 
         -- the health that does not fit in until the enhancements are back
