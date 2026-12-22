@@ -19,7 +19,7 @@ local NavigateDistanceThresholdSquared = 25 * 25
 ---@class AIPlatoonAdaptiveGuardBehavior : AIPlatoon
 ---@field RetreatCount number 
 ---@field ThreatToEvade Vector | nil
----@field LocationToAttack Vector | nil
+---@field LocationToGuard Vector | nil
 ---@field OpportunityToAttack Vector | nil
 AIPlatoonAdaptiveGuardBehavior = Class(AIPlatoon) {
 
@@ -68,7 +68,7 @@ AIPlatoonAdaptiveGuardBehavior = Class(AIPlatoon) {
         ---@param self AIPlatoonAdaptiveGuardBehavior
         Main = function(self)
             -- reset state
-            self.LocationToAttack = nil
+            self.LocationToGuard = nil
             self.OpportunityToRaid = nil
             self.ThreatToEvade = nil
             self.RetreatCount = 0
@@ -109,11 +109,11 @@ AIPlatoonAdaptiveGuardBehavior = Class(AIPlatoon) {
         
                             local distSq = VDist2Sq(MAIN.Position[1], MAIN.Position[3], base.Position[1], base.Position[3])
         
-                            if baseDefense < bestDefense then
+                            if defThreat < bestDefense then
                                 bestBase = base
                                 bestDistSq = distSq
-                                bestDefense = baseDefense
-                            elseif baseDefense == bestDefense then
+                                bestDefense = defThreat
+                            elseif defThreat == bestDefense then
                                 if distSq < bestDistSq then
                                     bestBase = base
                                     bestDistSq = distSq
@@ -123,11 +123,12 @@ AIPlatoonAdaptiveGuardBehavior = Class(AIPlatoon) {
                     end
         
                     local threshold = 10
-                    if bestBase.BaseSettings then
+                    if bestBase and bestBase.BaseSettings then
                         threshold = bestBase.BaseSettings.DesiredGuardThreat or 10
                     end
         
                     if bestBase and bestDefense < threshold then
+                        self.UnitToGuard = nil
                         self.LocationToGuard = bestBase.Position
                         local platPos = self:GetPlatoonPosition()
                         if not platPos then
@@ -135,16 +136,13 @@ AIPlatoonAdaptiveGuardBehavior = Class(AIPlatoon) {
                         end
 
 
-                        local guardPos = unitToGuard:GetPosition()
+                        local guardPos = bestBase.Position
                         local dx = platPos[1] - guardPos[1]
                         local dz = platPos[3] - guardPos[3]
                         if dx * dx + dz * dz > 3600 then
-                            self.UnitToGuard = unitToGuard
-                            self.LocationToGuard = bestBase.Position
                             self:ChangeState(self.Navigating)
                             return
                         else
-                            self.LocationToGuard = bestBase.Position
                             self:ChangeState(self.GuardBase)
                             return
                         end
@@ -252,7 +250,11 @@ AIPlatoonAdaptiveGuardBehavior = Class(AIPlatoon) {
 
                 -- we're near the destination
                 if waypoint == destination then
-                    self:ChangeState(self.AttackingTarget)
+                    if unitToGuard then
+                        self:ChangeState(self.GuardUnit)
+                    else
+                        self:ChangeState(self.GuardBase)
+                    end
                     return
                 end
 
@@ -289,7 +291,7 @@ AIPlatoonAdaptiveGuardBehavior = Class(AIPlatoon) {
         ---@param self AIPlatoonAdaptiveGuardBehavior
         Main = function(self)
             local brain = self:GetBrain()
-            local usedTransports = TransportUtils.SendPlatoonWithTransports(brain, self, self.LocationToAttack, 1, false)
+            local usedTransports = TransportUtils.SendPlatoonWithTransports(brain, self, self.LocationToGuard, 1, false)
             if usedTransports then
                 self:LogDebug(string.format('Attack Platoon used transports'))
                 self:ChangeState(self.Navigating)
