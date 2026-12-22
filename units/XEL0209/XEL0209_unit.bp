@@ -105,7 +105,7 @@ UnitBlueprint{
                         {
                             BoneName = "XEL0209",
                             TreadMarks = "tank_treads_albedo",
-                            TreadMarksInterval = 0.3,
+                            TreadMarksInterval = 0.2,
                             TreadMarksSizeX = 0.7,
                             TreadMarksSizeZ = 0.4,
                             TreadOffset = { 0, 0, 0 },

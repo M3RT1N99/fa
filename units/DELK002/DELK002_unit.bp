@@ -61,7 +61,7 @@ UnitBlueprint{
                         {
                             BoneName = "DELK002",
                             TreadMarks = "tank_treads_albedo",
-                            TreadMarksInterval = 0.5,
+                            TreadMarksInterval = 0.3,
                             TreadMarksSizeX = 1,
                             TreadMarksSizeZ = 1,
                             TreadOffset = { 0, 0, -0.2 },
