@@ -367,6 +367,9 @@ AIPlatoonAdaptiveRaidBehavior = Class(AIPlatoon) {
                         Stuck = Stuck + 1
                         if Stuck > 15 then
                             WaitTicks(15)
+                            if IsDestroyed(self) then
+                                return
+                            end
                             self:Stop()
                             break
                         end

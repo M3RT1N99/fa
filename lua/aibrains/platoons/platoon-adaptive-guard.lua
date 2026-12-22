@@ -411,6 +411,9 @@ AIPlatoonAdaptiveGuardBehavior = Class(AIPlatoon) {
                     end
                     guardTime = guardTime + 5
                     WaitTicks(50)
+                    if IsDestroyed(self) then
+                        return
+                    end
                     
                     if self.PlatoonData.EngineerGuardTimeLimit and guardTime >= self.PlatoonData.EngineerGuardTimeLimit
                     or (not unitToGuard.Dead and unitToGuard.Layer == 'Seabed' and self.MovementLayer == 'Land') then
