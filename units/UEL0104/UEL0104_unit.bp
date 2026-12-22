@@ -66,7 +66,7 @@ UnitBlueprint{
                         {
                             BoneName = "UEL0104",
                             TreadMarks = "tank_treads_albedo",
-                            TreadMarksInterval = 0.3,
+                            TreadMarksInterval = 0.2,
                             TreadMarksSizeX = 0.4,
                             TreadMarksSizeZ = 0.5,
                             TreadOffset = { 0, 0, 0 },
@@ -219,6 +219,7 @@ UnitBlueprint{
             TurretYawRange = 180,
             TurretYawSpeed = 180,
             Turreted = true,
+            UseFiringSolutionInsteadOfAimBone = true,
             WeaponCategory = "Anti Air",
         },
     },
