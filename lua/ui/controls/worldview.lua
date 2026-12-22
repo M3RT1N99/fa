@@ -16,6 +16,7 @@ local WorldViewMgr = import("/lua/ui/game/worldview.lua")
 local Prefs = import("/lua/user/prefs.lua")
 local OverchargeCanKill = import("/lua/ui/game/unitview.lua").OverchargeCanKill
 local CommandMode = import("/lua/ui/game/commandmode.lua")
+local EnhancementCommon = import("/lua/enhancementcommon.lua")
 
 local TeleportReticle = import("/lua/ui/controls/reticles/teleport.lua").TeleportReticle
 local CaptureReticle = import("/lua/ui/controls/reticles/capture.lua").CaptureReticle
@@ -76,21 +77,50 @@ local function GetSelectedWeaponsWithReticules(predicate)
     return unitsToWeapons
 end
 
+--- Returns what the enhancements of the selected units add to the damage radius of their guns. For units of the same
+--- type but with different enhancements it is the largest of them.
+---@return table<UnitId, number>
+local function GetSelectedDamageRadiusMods()
+    local radiusMods = { }
+    local selectedUnits = GetSelectedUnits()
+    if selectedUnits then
+        for _, u in selectedUnits do
+            local bp = u:GetBlueprint()
+            local enhancements = bp.Enhancements and EnhancementCommon.GetEnhancements(u:GetEntityId())
+            if enhancements then
+                local radiusMod = 0
+                for _, name in enhancements do
+                    local enhancement = bp.Enhancements[name]
+                    if enhancement then
+                        radiusMod = radiusMod + (enhancement.NewDamageRadius or enhancement.NewDamageRadiusMod or 0)
+                    end
+                end
+                radiusMods[bp.BlueprintId] = math.max(radiusMod, radiusMods[bp.BlueprintId] or 0)
+            end
+        end
+    end
+
+    return radiusMods
+end
+
 --- A generic decal texture / size computation function that uses the damage or spread radius
 ---@param predicate fun(WeaponBlueprint: WeaponBlueprint): boolean
+---@param radiusMods? table<UnitId, number> # added to the damage radius of the weapons
 ---@return WorldViewDecalData[] | false
-local function RadiusDecalFunction(predicate)
+local function RadiusDecalFunction(predicate, radiusMods)
     local unitsToWeapons = GetSelectedWeaponsWithReticules(predicate)
 
     -- The maximum damage radius of a selected missile weapon.
     local maxRadius = 0
-    for _, weapons in unitsToWeapons do
+    for bpId, weapons in unitsToWeapons do
         if weapons then
+            local radiusMod = radiusMods and radiusMods[bpId] or 0
             for _, w in weapons do
-                if w.FixedSpreadRadius and w.FixedSpreadRadius + w.DamageRadius > maxRadius then
-                    maxRadius = w.FixedSpreadRadius + w.DamageRadius
-                elseif w.DamageRadius > maxRadius then
-                    maxRadius = w.DamageRadius
+                local damageRadius = w.DamageRadius + radiusMod
+                if w.FixedSpreadRadius and w.FixedSpreadRadius + damageRadius > maxRadius then
+                    maxRadius = w.FixedSpreadRadius + damageRadius
+                elseif damageRadius > maxRadius then
+                    maxRadius = damageRadius
                 end
             end
         end
@@ -163,7 +193,8 @@ local function AttackDecalFunc(mode)
         function(w)
             return w.ManualFire == false and w.WeaponCategory ~= 'Teleport' and w.WeaponCategory ~= "Death"
                 and w.WeaponCategory ~= "Anti Air" and w.DamageType ~= 'Overcharge' and not w.EnabledByEnhancement
-        end
+        end,
+        GetSelectedDamageRadiusMods()
 )
 end
 

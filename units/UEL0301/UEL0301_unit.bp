@@ -49,6 +49,7 @@ UnitBlueprint{
         "RECLAIM",
         "REPAIR",
         "SELECTABLE",
+        "SHOWATTACKRETICLE",
         "SHOWQUEUE",
         "SNIPEMODE",
         "SUBCOMMANDER",
