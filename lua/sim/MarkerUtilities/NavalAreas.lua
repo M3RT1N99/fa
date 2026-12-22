@@ -79,7 +79,6 @@ local function GenerateForExpansion(expansion, distance, thresholdSize, threshol
 
                 -- modern properties
                 PartOf = expansion,
-                Name = string.format("Naval Area %00d", MarkerCount + 1),
                 Size = points[4],
                 Type = 'Naval Area',
             }
@@ -87,17 +86,17 @@ local function GenerateForExpansion(expansion, distance, thresholdSize, threshol
             table.insert(unsortedExpansionMarkers, marker)
         end
         table.sort(unsortedExpansionMarkers,function(a,b) return VDist3Sq(position,a.position)<VDist3Sq(position,b.position) end)
-        if maximumCount then
-            for k = 1, maximumCount do
-                MarkerCount = MarkerCount + 1
-                Markers[MarkerCount] = unsortedExpansionMarkers[k]
 
-            end
-        else
-            for k = 1, count do
-                MarkerCount = MarkerCount + 1
-                Markers[MarkerCount] = unsortedExpansionMarkers[k]
-            end
+        local markerCount = table.getn(unsortedExpansionMarkers)
+        if maximumCount and maximumCount < markerCount then
+            markerCount = maximumCount
+        end
+
+        for k = 1, markerCount do
+            local marker = unsortedExpansionMarkers[k]
+            MarkerCount = MarkerCount + 1
+            marker.Name = string.format("Naval Area %00d", MarkerCount)
+            Markers[MarkerCount] = marker
         end
     end
 end
