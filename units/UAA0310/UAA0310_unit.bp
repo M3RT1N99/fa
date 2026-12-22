@@ -476,7 +476,7 @@ UnitBlueprint{
             RackBones = {
                 {
                     MuzzleBones = { "Right_Turret03_Muzzle" },
-                    RackBone = "Right_Turret01_Barrel03",
+                    RackBone = "Right_Turret03_Barrel",
                 },
             },
             RackFireTogether = false,
@@ -495,7 +495,7 @@ UnitBlueprint{
             TargetRestrictDisallow = "UNTARGETABLE,LAND,STRUCTURE,NAVAL",
             TargetRestrictOnlyAllow = "AIR",
             TurretBoneMuzzle = "Right_Turret03_Muzzle",
-            TurretBonePitch = "Right_Turret01_Barrel03",
+            TurretBonePitch = "Right_Turret03_Barrel",
             TurretBoneYaw = "Right_Turret03",
             TurretDualManipulators = false,
             TurretPitch = 0,

@@ -340,7 +340,7 @@ UnitBlueprint{
                 Water = "Water",
             },
             FiringTolerance = 2,
-            Label = "AntiTorpedo01",
+            Label = "AntiTorpedo02",
             LeadTarget = false,
             MaxRadius = 32,
             MinRadius = 10,

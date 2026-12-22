@@ -380,7 +380,7 @@ UnitBlueprint{
             EffectiveRadius = 42,
             FireTargetLayerCapsTable = { Water = "Water" },
             FiringTolerance = 2,
-            Label = "AntiTorpedo",
+            Label = "AntiTorpedo2",
             MaxRadius = 45,
             MinRadius = 15,
             MuzzleSalvoDelay = 0,

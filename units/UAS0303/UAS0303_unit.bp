@@ -280,7 +280,7 @@ UnitBlueprint{
             DisplayName = "Zealot AA Missile",
             FireTargetLayerCapsTable = { Water = "Air" },
             FiringTolerance = 50,
-            Label = "AntiAirMissiles01",
+            Label = "AntiAirMissiles02",
             MaxRadius = 100,
             MuzzleSalvoDelay = 0,
             MuzzleSalvoSize = 1,
