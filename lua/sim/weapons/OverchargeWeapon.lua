@@ -24,6 +24,14 @@ OverchargeWeapon = ClassWeapon(DefaultProjectileWeapon) {
             unit:IsUnitState('Upgrading')
     end,
 
+    -- The engine asks this before it fires the weapon for an overcharge order, and that order ends with the call to
+    -- `OnFire`. Therefore a queued order has to wait here until the weapon can overcharge, or it ends without a shot
+    ---@param self OverchargeWeapon
+    ---@return boolean
+    CanWeaponFire = function(self)
+        return self.WeaponCanFire and self:CanOvercharge()
+    end,
+
     ---@param self OverchargeWeapon
     StartEconomyDrain = function(self) -- OverchargeWeapon drains energy on impact
     end,
