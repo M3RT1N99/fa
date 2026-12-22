@@ -33,6 +33,7 @@ local GUI = {
     modListColapsedIcon = '/textures/ui/common/mods/mod_list_collapse.dds', 
     modFallbackIcon = '/textures/ui/common/dialogs/mod-manager/generic-icon_bmp.dds',
     modFavoriteIcon = '/textures/ui/common/mods/mod_favorite.dds', 
+    modDeactivateIcon = '/textures/ui/common/mods/mod_type_blacklisted.dds',
     modSearchIcon = '/textures/ui/common/mods/mod_search.dds', 
     modWebisteIcon = '/textures/ui/common/mods/mod_url_website.dds', 
     modSourceIcon = '/textures/ui/common/mods/mod_url_source.dds', 
@@ -211,20 +212,8 @@ function CreateDialog(parent, isHost, availableMods, saveBehaviour)
                 mods.favorite = {}
                 RefreshModsList()
             elseif event.Modifiers.Left then
-                for uid, _ in mods.activated do
-                    local mod = mods.selectable[uid]
-                    -- deactivating GAME mods if player is hosting
-                    if mod and not mod.ui_only and IsHost then
-                        mods.activated[uid] = nil
---                        WARN('deactivate SIM mod ' .. tostring(uid) )
-                    end
-                    -- deactivating UI mods
-                    if mod and mod.ui_only then
-                       mods.activated[uid] = nil
---                       WARN('deactivate UI mod ' .. tostring(uid) )
-                    end 
-                end
-                
+                DeactivateMods()
+
                for uid, _ in mods.favorite do
                    -- skip those that the list doesn't let the player activate either
                    local mod = not IsModDisabled(uid) and mods.selectable[uid]
@@ -272,6 +261,24 @@ function CreateDialog(parent, isHost, availableMods, saveBehaviour)
     end
     listExpander:Update()
     AddTooltip(listExpander, "<LOC uiunitmanager_22>Toggle Mod List", "<LOC uiunitmanager_23>Toggle visibility of mod icons and descriptions in the list below")
+
+    -- creating a button for deactivating all mods
+    local deactivateButton = Bitmap(dialogContent, GUI.modDeactivateIcon)
+    deactivateButton:EnableHitTest()
+    deactivateButton:SetAlpha(0.7, false)
+    LayoutHelpers.SetDimensions(deactivateButton, 32, 25)
+    LayoutHelpers.AnchorToRight(deactivateButton, listExpander, 4)
+    LayoutHelpers.AtTopIn(deactivateButton, dialogContent, 14)
+    deactivateButton.HandleEvent = function(self, event)
+        OnButtonHighlight(self, event)
+        if event.Type == 'ButtonPress' or event.Type == 'ButtonDClick' then
+            DeactivateMods(event.Modifiers.Right)
+            RefreshModsList()
+        end
+        return true
+    end
+    AddTooltip(deactivateButton, "<LOC uiunitmanager_39>Deactivate All Mods",
+    "<LOC uiunitmanager_40>Left click deactivates all UI mods and, for the host player, all GAME mods. \n\nFor the host player, right click deactivates only the GAME mods and the UI mods that depend on them.", 480)
 
     -- Save button
     local SaveButton = UIUtil.CreateButtonWithDropshadow(dialogContent, '/BUTTON/medium/', "<LOC _OK>OK", -1)
@@ -1032,6 +1039,19 @@ function DeactivateMod(uid)
         numEnabledSimMods = numEnabledSimMods - 1
     end
     UpdateModsCounters()
+end
+
+--- Deactivates all mods that the player can change, which are the game mods only if they are hosting
+---@param onlyGameMods? boolean    # keeps the UI mods, except for those that depend on a game mod
+function DeactivateMods(onlyGameMods)
+    -- all mods, because mods that can't be selected are activated too when others depend on them
+    local allMods = Mods.AllMods()
+    for uid in mods.activated do
+        local isUIMod = allMods[uid].ui_only
+        if (isUIMod and not onlyGameMods) or (IsHost and not isUIMod) then
+            DeactivateMod(uid)
+        end
+    end
 end
 
 function SortMods(byKey)
