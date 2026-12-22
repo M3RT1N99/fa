@@ -791,10 +791,16 @@ VeterancyComponent = ClassSimple {
     ---@param self Unit | VeterancyComponent
     ---@param massKilled number
     ---@param noLimit boolean
-    CalculateVeterancyLevelAfterTransfer = function(self, massKilled, noLimit)
+    ---@param massKillCredit? number # all the mass that the unit killed, defaults to its experience
+    CalculateVeterancyLevelAfterTransfer = function(self, massKilled, noLimit, massKillCredit)
         self.VetExperience = 0
         self.VetLevel = 0
         self:AddVetExperience(massKilled, noLimit)
+
+        if massKillCredit then
+            self.VetMassKillCredit = massKillCredit
+            self:UpdateStat('VetMassKillCredit', massKillCredit)
+        end
     end,
 
     ---@param self Unit | VeterancyComponent

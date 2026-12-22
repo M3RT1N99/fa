@@ -356,6 +356,7 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
         local numNukes = unit:GetNukeSiloAmmoCount() -- nuclear missiles; SML or SMD
         local numTacMsl = unit:GetTacticalSiloAmmoCount()
         local massKilled = unit.VetExperience
+        local massKillCredit = unit.VetMassKillCredit
         local kills = unit:GetStat('KILLS', 0).Value
         local unitHealth = unit:GetHealth()
         local tarmacs = unit--[[@as StructureUnit]].TarmacBag
@@ -511,7 +512,7 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
         newUnit:SetOrientation(orientation, true)
 
         if massKilled and massKilled > 0 then
-            newUnit:CalculateVeterancyLevelAfterTransfer(massKilled, true)
+            newUnit:CalculateVeterancyLevelAfterTransfer(massKilled, true, massKillCredit)
         end
 
         if kills > 0 then

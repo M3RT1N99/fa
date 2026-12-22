@@ -241,11 +241,12 @@ XEB2402 = ClassUnit(TAirFactoryUnit) {
         if satellite and not satellite.Dead and not IsDestroyed(satellite) then
             local docked = satellite:GetParent() == self
             local massKilled = satellite.VetExperience
+            local massKillCredit = satellite.VetMassKillCredit
 
             local newSatellite = ChangeUnitArmy(satellite, newUnit.Army)
             if newSatellite then
                 if massKilled and massKilled > 0 then
-                    newSatellite:CalculateVeterancyLevelAfterTransfer(massKilled, true)
+                    newSatellite:CalculateVeterancyLevelAfterTransfer(massKilled, true, massKillCredit)
                 end
 
                 newSatellite.Parent = newUnit
