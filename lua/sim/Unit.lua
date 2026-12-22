@@ -180,6 +180,7 @@ local UnitSetMaxHealth = _G.moho.unit_methods.SetMaxHealth
 ---@field Dead? boolean
 ---@field EnergyProdFromEnhancement? number
 ---@field MassProdFromEnhancement? number
+---@field DamageTakenWhileDying? number  # damage taken between being killed and the creation of the wreck
 ---@field UnitId UnitId
 ---@field EntityId EntityId
 ---@field EventCallbacks table<string, function[]>
@@ -1659,6 +1660,12 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
     DoTakeDamage = function(self, instigator, amount, vector, damageType)
         VeterancyComponent.DoTakeDamage(self, instigator, amount, vector, damageType)
 
+        -- the wreck does not exist yet, keep track of the damage for when it is created. Units that fall or sink are
+        -- excluded because their wreck ends up in a different place
+        if self.Dead and self.Layer ~= 'Air' and not self:ShallSink() then
+            self.DamageTakenWhileDying = (self.DamageTakenWhileDying or 0) + amount
+        end
+
         local preAdjHealth = self:GetHealth()
 
         self:AdjustHealth(instigator, -amount)
@@ -2004,6 +2011,11 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
     ---@param overkillRatio number
     ---@return Wreckage | nil
     CreateWreckage = function (self, overkillRatio)
+        -- damage that we took during the death animation counts as overkill
+        if self.DamageTakenWhileDying and overkillRatio then
+            overkillRatio = overkillRatio + self.DamageTakenWhileDying / self:GetMaxHealth()
+        end
+
         if overkillRatio and overkillRatio > 1.0 then
             return
         end
