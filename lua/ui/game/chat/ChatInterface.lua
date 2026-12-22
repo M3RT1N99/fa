@@ -282,6 +282,9 @@ local ChatInterface = ClassUI(Window) {
             :AtLeftIn(client, paddingHorizontal)
             :AtRightIn(client, paddingHorizontal)
             :AnchorToTop(self.ChatEditInterface, 4)
+            -- The client group takes hits. Anything that isn't above it, such
+            -- as the scrollbar, would never see the mouse.
+            :Over(client)
             :End()
 
         -- Build the pool now that we have a real rect. `Initialize`
