@@ -640,8 +640,8 @@ function WrapAndPlaceText(bp, builder, descID, control)
                                 ReloadTime = math.max(0.1, MATH_IRound(10 * ReloadTime) / 10)
                             end
 
-                            -- Keep track that the firing cycle has a constant rate
-                            local singleShot = true
+                            -- Number of racks when they all take turns with the same salvo
+                            local AlternatingRacks = 1
                             --OnFire is called from FireReadyState at this point, so we need to track time
                             --to know how much the fire rate cooldown has progressed during our fire cycle.
                             local SubCycleTime = 0
@@ -649,12 +649,15 @@ function WrapAndPlaceText(bp, builder, descID, control)
                             if RackBones then --Teleport damage will not have a rack bone
                                 --Save the rack count so we can correctly calculate the final rack's fire cooldown
                                 local RackCount = table.getsize(RackBones)
+                                if not info.RackFireTogether then AlternatingRacks = RackCount end
+                                local FirstMuzzleCount
                                 for index, Rack in RackBones do
                                     local MuzzleCount = info.MuzzleSalvoSize
                                     if info.MuzzleSalvoDelay == 0 then
                                         MuzzleCount = table.getsize(Rack.MuzzleBones)
                                     end
-                                    if MuzzleCount > 1 or info.RackFireTogether and RackCount > 1 then singleShot = false end
+                                    FirstMuzzleCount = FirstMuzzleCount or MuzzleCount
+                                    if MuzzleCount ~= FirstMuzzleCount then AlternatingRacks = 1 end
                                     CycleProjs = CycleProjs + MuzzleCount
 
                                     SubCycleTime = SubCycleTime + MuzzleCount * MuzzleDelays
@@ -693,10 +696,10 @@ function WrapAndPlaceText(bp, builder, descID, control)
                                 end
                             end
 
-                            -- Avoid saying a unit fires a salvo when it in fact has a constant rate of fire
-                            if singleShot and ReloadTime == 0 and CycleProjs > 1 then
-                                CycleTime = CycleTime / CycleProjs
-                                CycleProjs = 1
+                            -- Avoid saying a unit fires one large salvo when its racks in fact take turns at a constant rate
+                            if ReloadTime == 0 and AlternatingRacks > 1 then
+                                CycleTime = CycleTime / AlternatingRacks
+                                CycleProjs = CycleProjs / AlternatingRacks
                             end
 
                             if CycleProjs > 1 then
