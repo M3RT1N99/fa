@@ -252,6 +252,16 @@ CollisionBeam = Class(moho.CollisionBeamEntity) {
         end
     end,
 
+    --- Whether the terrain is under water at this position. A splat created there ends up on the seabed, also when the
+    --- beam hits a ship
+    ---@param self CollisionBeam
+    ---@param position Vector
+    ---@return boolean
+    IsPositionOverWater = function(self, position)
+        local x, z = position[1], position[3]
+        return GetSurfaceHeight(x, z) > GetTerrainHeight(x, z)
+    end,
+
     --- Show the origin of this beam weapon to the target army for the duration of the firing.
     ---@param self CollisionBeam
     ---@param target Unit

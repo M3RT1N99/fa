@@ -97,7 +97,9 @@ UnstablePhasonLaserCollisionBeam2 = Class(SCCollisionBeam) {
         local LastPosition = Vector(0,0,0)
         local skipCount = 1
         while true do
-            if Util.GetDistanceBetweenTwoVectors(CurrentPosition, LastPosition) > 0.25 or skipCount > 100 then
+            if (Util.GetDistanceBetweenTwoVectors(CurrentPosition, LastPosition) > 0.25 or skipCount > 100)
+                and not self:IsPositionOverWater(CurrentPosition)
+            then
                 CreateSplat(CurrentPosition, Util.GetRandomFloat(0,2*math.pi), self.SplatTexture, size, size, 100, 100, self.Army)
                 LastPosition = CurrentPosition
                 skipCount = 1
