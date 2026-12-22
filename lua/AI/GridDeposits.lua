@@ -145,7 +145,7 @@ GridDeposits = Class(Grid) {
                     end
 
                     -- wrong type of resource deposit
-                    if not deposit.Type == depositType then
+                    if deposit.Type ~= depositType then
                         continue
                     end
 
@@ -209,7 +209,7 @@ GridDeposits = Class(Grid) {
                     local deposit = deposits[k]
 
                     -- wrong type of resource deposit
-                    if not deposit.Type == depositType then
+                    if deposit.Type ~= depositType then
                         continue
                     end
 
@@ -286,7 +286,7 @@ Setup = function()
 
         local hydrocarbons, hydrocarbonCount = markerUtilities.GetMarkersByType('Hydrocarbon')
         for k = 1, hydrocarbonCount do
-            GridDepositsInstance:RegisterExtractorDeposit(hydrocarbons[k])
+            GridDepositsInstance:RegisterHydrocarbonDeposit(hydrocarbons[k])
         end
     end
 
