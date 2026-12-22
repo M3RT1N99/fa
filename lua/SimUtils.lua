@@ -297,6 +297,155 @@ local function RegisterSharedUnit(unit, oldowner)
     unit.oldowner = oldowner
 end
 
+--- The state of a unit that a change of army loses, because the engine replaces the unit by a new one
+---@class UnitTransferState
+---@field OldOwner? Army            # the army that the unit belongs to when it was shared before
+---@field Health number
+---@field VetExperience? number
+---@field VetMassKillCredit? number
+---@field Kills number
+---@field NukeSiloAmmo number       # nuclear missiles; SML or SMD
+---@field TacticalSiloAmmo number
+---@field ShieldHealth? number
+---@field ShieldEnabled? boolean     # whether the player left it on, it can still be down
+---@field ShieldDepletedByDamage? boolean
+---@field ShieldDepletedByEnergy? boolean
+---@field FuelRatio? number
+---@field Enhancements? table<string, Enhancement>
+---@field LastTickDamaged? number
+---@field Unit? Unit                # the old unit, for the cargo of a transport
+
+--- Stores the state of a unit that a change of army loses
+---@see ApplyTransferState
+---@param unit Unit
+---@return UnitTransferState
+local function GetTransferState(unit)
+    ---@type UnitTransferState
+    local state = {
+        OldOwner = unit.oldowner,
+        Health = unit:GetHealth(),
+        VetExperience = unit.VetExperience,
+        VetMassKillCredit = unit.VetMassKillCredit,
+        Kills = unit:GetStat('KILLS', 0).Value,
+        NukeSiloAmmo = unit:GetNukeSiloAmmoCount(),
+        TacticalSiloAmmo = unit:GetTacticalSiloAmmoCount(),
+        LastTickDamaged = unit--[[@as ACUUnit]].LastTickDamaged, -- for the disconnect ACU share option
+    }
+
+    local shield = unit.MyShield
+    if shield then
+        state.ShieldHealth = shield:GetHealth()
+        state.ShieldEnabled = shield.Enabled
+        state.ShieldDepletedByDamage = shield.DepletedByDamage
+        state.ShieldDepletedByEnergy = shield.DepletedByEnergy
+    end
+
+    local bp = unit.Blueprint
+    local fuelUseTime = bp.Physics.FuelUseTime
+    if fuelUseTime and fuelUseTime > 0 then -- going through the BP to check for fuel, some buildings say they use fuel
+        state.FuelRatio = unit:GetFuelRatio() -- usage is more reliable then unit.HasFuel
+    end
+
+    if bp.Enhancements then
+        local unitEnh = SimUnitEnhancements[unit.EntityId]
+        if unitEnh then
+            state.Enhancements = table.copy(unitEnh)
+        end
+    end
+
+    return state
+end
+
+---@param unit Unit
+---@param state UnitTransferState
+local function ApplyTransferredShield(unit, state)
+    local shield = unit.MyShield
+    if shield and state.ShieldHealth then
+        shield:SetHealth(unit, state.ShieldHealth)
+
+        -- a shield that is down has to recharge first
+        shield.DepletedByDamage = state.ShieldDepletedByDamage
+        shield.DepletedByEnergy = state.ShieldDepletedByEnergy
+
+        if state.ShieldEnabled then
+            unit:EnableShield()
+        else
+            unit:DisableShield()
+        end
+    end
+end
+
+--- Gives the stored state to the unit that replaces the old one
+---@see GetTransferState
+---@param unit Unit
+---@param state UnitTransferState
+local function ApplyTransferState(unit, state)
+    unit.LastTickDamaged = state.LastTickDamaged
+
+    local experience = state.VetExperience
+    if experience and experience > 0 then
+        unit:CalculateVeterancyLevelAfterTransfer(experience, true, state.VetMassKillCredit)
+    end
+
+    if state.Kills > 0 then
+        unit:UpdateStat('KILLS', state.Kills)
+    end
+
+    -- the health that does not fit in until the enhancements are back
+    local health = state.Health
+    local missingHealth = 0
+
+    local enhancements = state.Enhancements
+    if enhancements then
+        local thread = unit.OnStopBeingBuiltEnhancementsThread
+        if thread then KillThread(thread) end
+        if TableEmpty(enhancements) then
+            unit.OnStopBeingBuiltEnhancementsThread = nil
+        else
+            unit.OnStopBeingBuiltEnhancementsThread = unit:ForkThread(function()
+                WaitTicks(1)
+                if unit and not unit.Dead and not IsDestroyed(unit) then
+                    -- the unit already has the health of the enhancements, prevent them from adding it once more
+                    unit.IsBeingTransferred = true
+                    for _, enh in enhancements do
+                        unit:CreateEnhancement(enh)
+                    end
+                    unit.IsBeingTransferred = nil
+
+                    if missingHealth > 0 then
+                        unit:AdjustHealth(unit, missingHealth)
+                    end
+
+                    -- in case the shield is one of the enhancements
+                    ApplyTransferredShield(unit, state)
+                end
+                unit.OnStopBeingBuiltEnhancementsThread = nil
+            end)
+        end
+    end
+
+    local maxHealth = unit:GetMaxHealth()
+    if health > maxHealth then
+        missingHealth = health - maxHealth
+        health = maxHealth
+    end
+    unit:SetHealth(unit, health)
+
+    if state.FuelRatio then
+        unit:SetFuelRatio(state.FuelRatio)
+    end
+
+    if state.NukeSiloAmmo > 0 then
+        unit:GiveNukeSiloAmmo(state.NukeSiloAmmo - unit:GetNukeSiloAmmoCount())
+    end
+
+    if state.TacticalSiloAmmo > 0 then
+        unit:GiveTacticalSiloAmmo(state.TacticalSiloAmmo - unit:GetTacticalSiloAmmoCount())
+    end
+
+    ApplyTransferredShield(unit, state)
+end
+
 --- Transfers units to an army, returning the new units (since changing the army
 --- replaces the units with new ones)
 ---@param units Unit[]
@@ -348,26 +497,13 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
         end
 
         local bp = unit.Blueprint
-        local bpPhysics = bp.Physics
         local categoriesHash = bp.CategoriesHash
 
         -- B E F O R E
         local orientation = unit:GetOrientation()
-        local numNukes = unit:GetNukeSiloAmmoCount() -- nuclear missiles; SML or SMD
-        local numTacMsl = unit:GetTacticalSiloAmmoCount()
-        local massKilled = unit.VetExperience
-        local massKillCredit = unit.VetMassKillCredit
-        local kills = unit:GetStat('KILLS', 0).Value
-        local unitHealth = unit:GetHealth()
+        local state = GetTransferState(unit)
+        local cargoStates
         local tarmacs = unit--[[@as StructureUnit]].TarmacBag
-        local shieldIsOn = false
-        local shieldHealth = 0
-        local hasFuel = false
-        local fuelRatio = 0
-        local activeEnhancements
-        local oldowner = unit.oldowner
-        local cargoOwners
-        local LastTickDamaged = unit--[[@as ACUUnit]].LastTickDamaged
         local upgradesTo = unit.UpgradesTo
         local defaultBuildRate
         local upgradeBuildTimeComplete
@@ -376,27 +512,6 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
         local FacRebuild_Progress = unit.FacRebuild_Progress
         local FacRebuild_BuildTime = unit.FacRebuild_BuildTime
         local FacRebuild_Health = unit.FacRebuild_Health
-
-        local shield = unit.MyShield
-        if shield then
-            shieldIsOn = unit:ShieldIsOn()
-            shieldHealth = shield:GetHealth()
-        end
-        local fuelUseTime = bpPhysics.FuelUseTime
-        if fuelUseTime and fuelUseTime > 0 then -- going through the BP to check for fuel
-            fuelRatio = unit:GetFuelRatio() -- usage is more reliable then unit.HasFuel
-            hasFuel = true -- cause some buildings say they use fuel
-        end
-        local enhancements = bp.Enhancements
-        if enhancements then
-            local unitEnh = SimUnitEnhancements[unit.EntityId]
-            if unitEnh then
-                activeEnhancements = {}
-                for slot, enh in unitEnh do
-                    activeEnhancements[slot] = enh
-                end
-            end
-        end
 
         if categoriesHash['ENGINEERSTATION'] and categoriesHash['UEF'] then
             -- We have to kill drones which are idling inside Kennel at the moment of transfer
@@ -414,14 +529,6 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
 
             if progress > 0.05 then --5%. EcoManager & auto-paused mexes etc.
                 upgradeBuildTimeComplete = upgradeBuildTime * progress
-            end
-        end
-
-        -- the cargo of a transport is replaced by new units too
-        if unit.KillCargo then
-            cargoOwners = {}
-            for k, cargo in unit:GetCargo() do
-                cargoOwners[k] = cargo.oldowner or owner
             end
         end
 
@@ -460,8 +567,45 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
             callbackData = CallBeforeTransferCallbacks(unit, transferCallbacks)
         end
 
+        -- The engine replaces the cargo of a transport by new units too, in no particular order. A new unit has nothing in
+        -- common with the old one but the health, so use that to tell them apart
+        if unit.KillCargo then
+            cargoStates = {}
+            for k, cargo in unit:GetCargo() do
+                local mark = k / 1024
+                cargoStates[mark] = GetTransferState(cargo)
+                cargoStates[mark].Unit = cargo
+                cargo:SetHealth(cargo, mark)
+            end
+        end
+
         -- changing owner
         local newUnit = ChangeUnitArmy(unit, toArmy, noRestrictions or false)
+
+        if cargoStates then
+            -- the cargo changes the army first, also when the transport itself does not fit in the unit cap afterwards
+            local newCargo = newUnit and newUnit:GetCargo() or toBrain:GetListOfUnits(categories.MOBILE, false)
+            for _, cargo in newCargo do
+                local cargoState = cargoStates[cargo:GetHealth()]
+                if cargoState then
+                    if IsAlly(owner, toArmy) then
+                        RegisterSharedUnit(cargo, cargoState.OldOwner or owner)
+                    else
+                        cargo.oldowner = cargoState.OldOwner
+                    end
+                    ApplyTransferState(cargo, cargoState)
+                end
+            end
+
+            -- cargo that does not fit in the unit cap stays behind
+            for _, cargoState in cargoStates do
+                local cargo = cargoState.Unit
+                if not cargo:BeenDestroyed() then
+                    cargo:SetHealth(cargo, cargoState.Health)
+                end
+            end
+        end
+
         if not newUnit then
             unit.IsBeingTransferred = nil
             -- the transfer failed (unit cap), so give back what `OnBeforeTransfer` and the callbacks took
@@ -492,93 +636,19 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
         newUnits[newUnitCount] = newUnit
 
         if IsAlly(owner, toArmy) then
-            RegisterSharedUnit(newUnit, oldowner or owner)
-            if cargoOwners then
-                for k, cargo in newUnit:GetCargo() do
-                    RegisterSharedUnit(cargo, cargoOwners[k] or owner)
-                end
-            end
+            RegisterSharedUnit(newUnit, state.OldOwner or owner)
         else
-            newUnit.oldowner = oldowner
+            newUnit.oldowner = state.OldOwner
         end
 
         -- A F T E R
 
-        -- for the disconnect ACU share option
-        if LastTickDamaged then
-            newUnit.LastTickDamaged = LastTickDamaged
-        end
-
         newUnit:SetOrientation(orientation, true)
 
-        if massKilled and massKilled > 0 then
-            newUnit:CalculateVeterancyLevelAfterTransfer(massKilled, true, massKillCredit)
-        end
-
-        if kills > 0 then
-            newUnit:UpdateStat('KILLS', kills)
-        end
-
-        -- the health that does not fit in until the enhancements are back
-        local missingHealth = 0
-
-        if activeEnhancements then
-            local thread = newUnit.OnStopBeingBuiltEnhancementsThread
-            if thread then KillThread(thread) end
-            if TableEmpty(activeEnhancements) then
-                newUnit.OnStopBeingBuiltEnhancementsThread = nil
-            else
-                newUnit.OnStopBeingBuiltEnhancementsThread = newUnit:ForkThread(function()
-                    WaitTicks(1)
-                    if newUnit and not newUnit.Dead and not IsDestroyed(newUnit) then
-                        -- the unit already has the health of the enhancements, prevent them from adding it once more
-                        newUnit.IsBeingTransferred = true
-                        for _, enh in activeEnhancements do
-                            newUnit:CreateEnhancement(enh)
-                        end
-                        newUnit.IsBeingTransferred = nil
-
-                        if missingHealth > 0 then
-                            newUnit:AdjustHealth(newUnit, missingHealth)
-                        end
-                    end
-                    newUnit.OnStopBeingBuiltEnhancementsThread = nil
-                end)
-            end
-        end
-
-        local maxHealth = newUnit:GetMaxHealth()
-        if unitHealth > maxHealth then
-            missingHealth = unitHealth - maxHealth
-            unitHealth = maxHealth
-        end
-        newUnit:SetHealth(newUnit, unitHealth)
-
-        if hasFuel then
-            newUnit:SetFuelRatio(fuelRatio)
-        end
+        ApplyTransferState(newUnit, state)
 
         if tarmacs then
             newUnit.TarmacBag = tarmacs
-        end
-
-        if numNukes and numNukes > 0 then
-            newUnit:GiveNukeSiloAmmo(numNukes - newUnit:GetNukeSiloAmmoCount())
-        end
-
-        if numTacMsl and numTacMsl > 0 then
-            newUnit:GiveTacticalSiloAmmo(numTacMsl - newUnit:GetTacticalSiloAmmoCount())
-        end
-
-        local newShield = newUnit.MyShield
-
-        if newShield then
-            newShield:SetHealth(newUnit, shieldHealth)
-            if shieldIsOn then
-                newUnit:EnableShield()
-            else
-                newUnit:DisableShield()
-            end
         end
 
         if EntityCategoryContains(categoriesENGINEERSTATION, newUnit) then
