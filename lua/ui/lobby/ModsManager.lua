@@ -608,6 +608,17 @@ function GetModAuthor(mod)
     return author
 end
 
+--- Shows whether a mod is activated, if it is in the list
+---@param uid string
+---@param isChecked boolean
+local function SetModChecked(uid, isChecked)
+    local listItem = controlMap[uid]
+    if listItem then
+        listItem.check:SetCheck(isChecked, true)
+        listItem:SetCheck(isChecked)
+    end
+end
+
 -- display mods in the UI
 function DisplayMods()
 
@@ -634,15 +645,9 @@ function DisplayMods()
                 listItem.author:SetColor('FFE9ECE9') -- #FFE9ECE9 
             end
 
-            local isActive = mods.sim.active[uid] or mods.ui.active[uid]
-            if isActive then
-                -- WARN('Mods activated: ' .. GetModNameType(uid))
-                listItem.check:SetCheck(true, true)
-                listItem:SetCheck(true)
-            else
-                listItem.check:SetCheck(false, true)
-                listItem:SetCheck(false)
-            end
+            -- the lists of active mods are those from when the dialog was opened
+            local isActive = mods.activated[uid] and not isDisabled
+            SetModChecked(uid, isActive and true or false)
         end
     end
 
@@ -907,8 +912,15 @@ function RefreshModsList()
     SortMods(mods.sortKey)
     DisplayMods()
 
-    numEnabledUIMods = table.getsize(mods.ui.active)
-    numEnabledSimMods = table.getsize(mods.sim.active)
+    numEnabledUIMods = 0
+    numEnabledSimMods = 0
+    for uid, _ in mods.activated do
+        if mods.ui.selecatable[uid] then
+            numEnabledUIMods = numEnabledUIMods + 1
+        elseif mods.sim.selecatable[uid] then
+            numEnabledSimMods = numEnabledSimMods + 1
+        end
+    end
     UpdateModsCounters()
 end
 
@@ -941,9 +953,11 @@ function ActivateMod(uid, isRecursing)
             local doEnable = function()
                 for k, uid in activatedConflictingMods do
                     DeactivateMod(uid)
-                    ActivateMod(thisUID, true)
-                    LOG("ModsManager activated: ".. GetModNameType(thisUID))
                 end
+                -- start over: the mod only got marked as activated before the conflicts were found
+                mods.activated[thisUID] = nil
+                ActivateMod(thisUID, true)
+                LOG("ModsManager activated: ".. GetModNameType(thisUID))
             end
             -- Prompt the user, and if they approve, turn off all conflicting mods.
             if not table.empty(activatedConflictingMods) then
@@ -951,11 +965,13 @@ function ActivateMod(uid, isRecursing)
                     -- Just quietly get on and do it if it's a recursive call.
                     doEnable()
                 else
-                    local target = controlMap[uid].check
                     UIUtil.QuickDialog(dialogContent,
                         "<LOC uimod_0010>This mod conflicts with some of the other mods you have active. Shall we turn those mods off and this one on?",
                         "<LOC _Yes>", doEnable,
-                        "<LOC _No>", function() target:SetCheck(false, true) end)
+                        "<LOC _No>", function()
+                            mods.activated[thisUID] = nil
+                            SetModChecked(thisUID, false)
+                        end)
                 end
                 return
             end
@@ -969,9 +985,7 @@ function ActivateMod(uid, isRecursing)
         end
     end
 
-    if controlMap[uid] and controlMap[uid].check then
-       controlMap[uid].check:SetCheck(true, true)
-    end
+    SetModChecked(uid, true)
 
     if mods.selectable[uid].ui_only then
         numEnabledUIMods = numEnabledUIMods + 1
@@ -998,9 +1012,7 @@ function DeactivateMod(uid)
         end
     end
 
-    if controlMap[uid] and controlMap[uid].check then
-       controlMap[uid].check:SetCheck(false, true)
-    end
+    SetModChecked(uid, false)
 
     if mods.selectable[uid].ui_only then
         numEnabledUIMods = numEnabledUIMods - 1
