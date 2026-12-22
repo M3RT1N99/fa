@@ -226,7 +226,8 @@ function CreateDialog(parent, isHost, availableMods, saveBehaviour)
                 end
                 
                for uid, _ in mods.favorite do
-                   local mod = mods.selectable[uid]
+                   -- skip those that the list doesn't let the player activate either
+                   local mod = not IsModDisabled(uid) and mods.selectable[uid]
                     -- activating favorite GAME mods if player is hosting
                    if mod and not mod.ui_only and IsHost then
                        ActivateMod(uid, true) 
@@ -608,6 +609,15 @@ function GetModAuthor(mod)
     return author
 end
 
+--- Returns whether a mod can't be activated: it is blacklisted, another player doesn't have it, or it depends on a mod
+--- that isn't available
+---@param uid string
+---@return boolean
+function IsModDisabled(uid)
+    return (mods.disabled[uid] or mods.blacklisted[uid] or
+        mods.missingByOthers[uid] or mods.missingDependencies[uid]) and true or false
+end
+
 --- Shows whether a mod is activated, if it is in the list
 ---@param uid string
 ---@param isChecked boolean
@@ -634,8 +644,7 @@ function DisplayMods()
             dialog.Grid:AppendRows(1, true)
             dialog.Grid:SetItem(listItem, 1, modsCounter, true)
 
-            local isDisabled = mods.disabled[uid] or mods.blacklisted[uid] or
-                               mods.missingByOthers[uid] or mods.missingDependencies[uid]
+            local isDisabled = IsModDisabled(uid)
             if isDisabled then
                 listItem.check:Disable()
                 listItem.name:SetColor('FF959595')   -- #FF959595 
