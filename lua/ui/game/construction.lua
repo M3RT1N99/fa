@@ -214,9 +214,16 @@ function CreateTab(parent, id, onCheckFunc)
     btn.disabledGroup = Group(parent)
     btn.disabledGroup.Depth:Set(function() return btn.Depth() + 1 end)
 
+    -- a checkbox has no rollover event like a button does, tabs that show something on rollover override this
+    btn.OnRolloverEvent = function(self, event)
+    end
+
     btn.HandleEvent = function(self, event)
         if event.Type == 'MouseEnter' then
             PlaySound(Sound({Bank = 'Interface', Cue = 'UI_Tab_Rollover_02'}))
+            self:OnRolloverEvent('enter')
+        elseif event.Type == 'MouseExit' then
+            self:OnRolloverEvent('exit')
         elseif event.Type == 'ButtonPress' then
             PlaySound(Sound({Bank = 'Interface', Cue = 'UI_Tab_Click_02'}))
         end
@@ -421,7 +428,6 @@ function CreateTabs(type)
         local selection = sortedOptions.selection
         local enhancements = selection[1]:GetBlueprint().Enhancements
         local enhCommon = import("/lua/enhancementcommon.lua")
-        local enhancementPrefixes = {Back = 'b-', LCH = 'la-', RCH = 'ra-'}
         local newTabs = {}
         if enhancements.Slots then
             local tabIndex = 1
@@ -430,21 +436,18 @@ function CreateTabs(type)
                     controls.tabs[tabIndex] = CreateTab(controls.constructionGroup, nil, OnNestedTabCheck)
                 end
                 controls.tabs[tabIndex].tooltipKey = enhancementTooltips[slotName]
+                local tabSlot = slotName -- the loop's variable is gone by the time of the event
                 controls.tabs[tabIndex].OnRolloverEvent = function(self, event)
                     if event == 'enter' then
                         local existing = enhCommon.GetEnhancements(selection[1]:GetEntityId())
-                        if existing[slotName] then
-                            local enhancement = enhancements[existing[slotName]]
-                            local icon = enhancements[existing[slotName]].Icon
+                        local enhancement = existing and enhancements[existing[tabSlot]]
+                        if enhancement then
+                            local icon = enhancement.Icon
                             local bpID = selection[1]:GetBlueprint().BlueprintId
-                            local enhName = existing[slotName]
-                            local texture = "/textures/ui/common" .. GetEnhancementPrefix(bpID, enhancementPrefixes[slotName] .. icon)
-                            UnitViewDetail.ShowEnhancement(enhancement, bpID, icon, texture, sortedOptions.selection[1])
+                            UnitViewDetail.ShowEnhancement(enhancement, bpID, icon, GetEnhancementPrefix(bpID, icon), selection[1])
                         end
                     elseif event == 'exit' then
-                        if existing[slotName] then
-                            UnitViewDetail.Hide()
-                        end
+                        UnitViewDetail.Hide()
                     end
                 end
                 Tooltip.AddControlTooltip(controls.tabs[tabIndex], enhancementTooltips[slotName])
