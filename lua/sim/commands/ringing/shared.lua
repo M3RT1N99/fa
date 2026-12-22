@@ -21,6 +21,7 @@
 --******************************************************************************************************
 
 local FindNearestUnit = import("/lua/sim/commands/shared.lua").FindNearestUnit
+local UnitQueueDataToCommand = import("/lua/sim/commands/shared.lua").UnitQueueDataToCommand
 local SortOffsetsByDistanceToPoint = import("/lua/sim/commands/shared.lua").SortOffsetsByDistanceToPoint
 
 -- upvalue scope for performance
@@ -91,6 +92,27 @@ function FindBuildingSkirts(cx, cz, skirtSize, cx1, cz1, cx2, cz2)
     return cx1, cz1, cx2, cz2, buildingSkirtCount
 end
 
+--- Drops the order to assist the target of engineers that have no other order. It usually is the order that started
+--- the ringing, and would make them repair the target first. They still help to finish an upgrade before they build
+---@param target Unit
+---@param engineers Unit[]
+local function ClearAssistOrders(target, engineers)
+    -- the order to upgrade is in the queue a tick before the state changes
+    if target:IsUnitState('Upgrading') or not table.empty(target:GetCommandQueue()) then
+        return
+    end
+
+    for _, engineer in engineers do
+        local queue = engineer:GetCommandQueue()
+        local order = queue[1]
+        if table.getn(queue) == 1 and order.target == target and
+            UnitQueueDataToCommand[order.commandType].Type == 'Guard'
+        then
+            IssueToUnitClearCommands(engineer)
+        end
+    end
+end
+
 ---@param target Unit
 ---@param engineers Unit[]
 ---@param offsets { [1]: number, [2]: number }[]
@@ -123,6 +145,7 @@ function RingUnit(target, engineers, offsets, blueprintId)
 
     local buildLocation = BuildLocation
     local emptyTable = EmptyTable
+    local clearedAssistOrders = false
     for k, offset in offsets do
         local bx = cx + offset[1]
         local bz = cz + offset[2]
@@ -145,6 +168,11 @@ function RingUnit(target, engineers, offsets, blueprintId)
         end
 
         if freeToBuild then
+            if not clearedAssistOrders then
+                clearedAssistOrders = true
+                ClearAssistOrders(target, engineers)
+            end
+
             IssueBuildAllMobile(engineersOfFaction, buildLocation, blueprintId, emptyTable)
         end
     end
