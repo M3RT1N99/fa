@@ -423,7 +423,7 @@ UnitBlueprint{
             MuzzleSalvoSize = 1,
             MuzzleVelocity = 120,
             ProjectileId = "/projectiles/TDPhalanx01/TDPhalanx01_proj.bp",
-            ProjectileLifetimeUsesMultiplier = 1.1,
+            ProjectileLifetimeUsesMultiplier = 1.7,
             RackBones = {
                 {
                     MuzzleBones = { "Center_Turret_Muzzle" },
