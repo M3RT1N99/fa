@@ -1032,6 +1032,7 @@ TempestBehavior = function(self)
             self.Patrolling = false
             self.BreakOff = true
             local numAir = aiBrain:GetNumUnitsAroundPoint((categories.MOBILE * categories.AIR) * (categories.EXPERIMENTAL + categories.TECH3), position, 65, 'Enemy')
+            local numLand = aiBrain:GetNumUnitsAroundPoint((categories.MOBILE * categories.LAND) * (categories.EXPERIMENTAL + categories.TECH3), position, 65, 'Enemy')
             local numDef = aiBrain:GetNumUnitsAroundPoint(categories.STRUCTURE * (categories.DEFENSE + categories.STRATEGIC), position, 75, 'Enemy')
             local unitToBuild = false
             if numDef > numNaval and numDef > numAir then
@@ -1072,10 +1073,11 @@ TempestBehavior = function(self)
                 local testHeading = false
                 testHeading = unit:GetHeading()
                 unit.BuiltUnitCount = unit.BuiltUnitCount + 1
+                unitBeingBuilt.Tempest = unit
                 ScenarioFramework.CreateUnitDestroyedTrigger(TempestUnitDeath, unitBeingBuilt)
                 aiBrain:AssignUnitToPlatoon(self, unitBeingBuilt, 'Attack', 'GrowthFormation')
                 IssueToUnitClearCommands(unitBeingBuilt)
-                unitBeingBuilt:ForkThread(TempestBuiltUnitMoveOut, position, testHeading)
+                unitBeingBuilt:ForkThread(TempestBuiltUnitMoveOut, self, position, testHeading)
             end
             self.BreakOff = false
             numStrucs = aiBrain:GetNumUnitsAroundPoint(categories.STRUCTURE - (categories.MASSEXTRACTION + categories.WALL), position, 65, 'Enemy')
@@ -1097,7 +1099,7 @@ end
 ---@param unit Unit
 function TempestUnitDeath(unit)
     if unit.Tempest and not unit.Tempest.Dead and unit.Tempest.BuiltUnitCount then
-        unit.Tempest.BuildUnitCount = unit.Tempest.BuildUnitCount - 1
+        unit.Tempest.BuiltUnitCount = unit.Tempest.BuiltUnitCount - 1
     end
 end
 
