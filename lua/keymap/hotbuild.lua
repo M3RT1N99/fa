@@ -148,6 +148,45 @@ function initCycleMap()
     cycle_Panel_m.Right:Set(cycle_Panel_r.Left)
 end
 
+--- A 'hack' to allow us to detect whether the `ButtonRelease` event was from a left-click
+local factoryHotkeyLastClickWasLeft = false
+
+--- Set while `factoryHotkey` replaces the command mode of a previous factory hotkey with a new one
+local restartingFactoryHotkey = false
+
+--- Fades out the cycle UI of the factory hotkeys, which stays up until their command mode ends
+local function FadeOutCycleMap()
+    cycleThread = ForkThread(function()
+        local options = Prefs.GetFromCurrentProfile('options')
+        local fadeTime = (options.hotbuild_cycle_reset_time or 1100) / 2000.0
+        Effect.FadeOut(cycleMap, fadeTime, 0.6, 0.1)
+    end)
+end
+
+--- Lets the factory hotkeys take the clicks in the world when their command mode starts. Applies not only to
+--- `factoryHotkey`: the game restores a command mode when a unit of the selection dies.
+---@param commandMode CommandMode
+---@param modeData CommandModeData
+local function StartFactoryHotkey(commandMode, modeData)
+    if modeData and modeData.FactoryHotkeyHandleEvent then
+        worldview.HandleEvent = modeData.FactoryHotkeyHandleEvent
+    end
+end
+
+--- Gives the clicks back to the world when the command mode of the factory hotkeys ends for any reason, such as
+--- a change of the selection.
+---@param commandMode CommandMode
+---@param modeData CommandModeData
+local function EndFactoryHotkey(commandMode, modeData)
+    if modeData and modeData.FactoryHotkeyHandleEvent then
+        worldview.HandleEvent = oldHandleEvent
+        if not restartingFactoryHotkey then
+            factoryHotkeyLastClickWasLeft = false
+            FadeOutCycleMap()
+        end
+    end
+end
+
 function resetCycle(commandMode, modeData)
     -- Commandmode = false is when a building is built (left click with mouse)
     -- modeData.isCancel = false is when building is aborted by a right click... whyever
@@ -197,6 +236,8 @@ function init()
     unitkeygroups = getUnitKeyGroups()
     initCycleMap()
     CommandMode.AddEndBehavior(resetCycle)
+    CommandMode.AddStartBehavior(StartFactoryHotkey)
+    CommandMode.AddEndBehavior(EndFactoryHotkey)
 end
 
 -- UI for the cycle
@@ -290,15 +331,10 @@ function availableTemplate(allTemplates, buildable)
     return effectiveTemplates, effectiveIcons
 end
 
---- A 'hack' to allow us to detect whether the `ButtonRelease` event was from a left-click
-local factoryHotkeyLastClickWasLeft = false
-
 function factoryHotkey(units, count, selection, exFacUnits)
-    CommandMode.StartCommandMode("build", {name = ''})
-
     -- Another 'hack' that is, uuhh - a hack. Override the event handle of the world view. If it doesn't
     -- return false then the event is captured and the engine ignores it (no orders are issued when clicking, etc)
-    worldview.HandleEvent = function(self, event)
+    local handleEvent = function(self, event)
         if event.Type == 'ButtonPress' or event.Type == 'ButtonDClick' then
             if event.Modifiers.Left then
                 factoryHotkeyLastClickWasLeft = true
@@ -336,15 +372,14 @@ function factoryHotkey(units, count, selection, exFacUnits)
             end
         end
     end
+
+    -- the override lasts as long as the command mode does, see `StartFactoryHotkey` and `EndFactoryHotkey`
+    restartingFactoryHotkey = true
+    CommandMode.StartCommandMode("build", {name = '', FactoryHotkeyHandleEvent = handleEvent})
+    restartingFactoryHotkey = false
 end
 
 function StopCycleMap(self, event)
-    worldview.HandleEvent = oldHandleEvent
-    cycleThread = ForkThread(function()
-        local options = Prefs.GetFromCurrentProfile('options')
-        local fadeTime = (options.hotbuild_cycle_reset_time or 1100) / 2000.0
-        Effect.FadeOut(cycleMap, fadeTime, 0.6, 0.1)
-    end)
     CommandMode.EndCommandMode(false)
 end
 
