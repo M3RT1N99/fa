@@ -5218,8 +5218,9 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
         local bp = self.Blueprint.Display
         local animbp
         rate = rate or 1
+        local isDrop = rate < 0
 
-        if rate < 0 and bp.TransportDropAnimation then
+        if isDrop and bp.TransportDropAnimation then
             animbp = bp.TransportDropAnimation
             rate = bp.TransportDropAnimationSpeed or -rate
         else
@@ -5238,6 +5239,13 @@ Unit = ClassUnit(moho.unit_methods, IntelComponent, VeterancyComponent, DebugUni
                 self.TransAnimation:PlayAnim(animBlock.Animation)
                 self.TransAnimation:SetRate(rate)
                 WaitFor(self.TransAnimation)
+
+                -- the animator keeps the unit in the last frame, which for some units is not the pose that they stand in.
+                -- A unit that is picked up again in the meantime has to stay folded
+                if isDrop and not (self.TransportBeamUpAnimation or self:IsUnitState('Attached')) then
+                    self.TransAnimation:Destroy()
+                    self.TransAnimation = nil
+                end
             end
         end
     end,
