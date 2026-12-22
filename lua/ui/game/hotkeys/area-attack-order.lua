@@ -52,10 +52,6 @@ end
 ---@param origin Vector
 ---@param radius number
 local AreaAttackOrderCallback = function(origin, radius)
-    if radius < MinimumRadius then
-        return
-    end
-
     SimCallback({ Func = 'ExtendAttackOrder', Args = { Origin = origin, Radius = radius } }, true)
 end
 
@@ -65,11 +61,19 @@ AreaAttackOrder = function(command)
     local mousePos = GetMouseScreenPos()
     local worldView = GetTopmostWorldViewAt(mousePos[1], mousePos[2])
 
+    -- the same movement of the mouse covers more of the map as we zoom out: ask for at least 2% of the view's width, or
+    -- else a quick click while the mouse is moving turns into an area attack
+    local minimumRadius = math.max(MinimumRadius, 0.02 * GetCamera(worldView._cameraName):GetZoom())
+
     local radialDragger = RadialDragger(
         worldView,
-        AreaAttackOrderCallback,
+        function(origin, radius)
+            if radius >= minimumRadius then
+                AreaAttackOrderCallback(origin, radius)
+            end
+        end,
         DragKeycode,
-        MinimumRadius
+        minimumRadius
     )
 
     radialDragger.RadiusCircle.Color = 'e52c2c'
