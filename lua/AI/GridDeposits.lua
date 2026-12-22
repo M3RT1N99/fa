@@ -126,7 +126,7 @@ GridDeposits = Class(Grid) {
                 local cell = self.Cells[x][z]
 
                 -- cell is outside of map
-                if not cell then
+                if not cell or not self:IsInPlayableArea(x, z) then
                     continue
                 end
 
@@ -200,7 +200,7 @@ GridDeposits = Class(Grid) {
                 local cell = self.Cells[x][z]
 
                 -- cell is outside of map
-                if not cell then
+                if not cell or not self:IsInPlayableArea(x, z) then
                     continue
                 end
 
