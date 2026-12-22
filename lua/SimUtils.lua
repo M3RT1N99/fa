@@ -284,6 +284,19 @@ end
 
 local sharedUnits = {}
 
+--- Keeps track of who a transferred unit belongs to, for the share conditions
+---@param unit Unit
+---@param oldowner Army
+local function RegisterSharedUnit(unit, oldowner)
+    local sharedUnitsTable = sharedUnits[oldowner]
+    if not sharedUnitsTable then
+        sharedUnitsTable = {}
+        sharedUnits[oldowner] = sharedUnitsTable
+    end
+    table.insert(sharedUnitsTable, unit)
+    unit.oldowner = oldowner
+end
+
 --- Transfers units to an army, returning the new units (since changing the army
 --- replaces the units with new ones)
 ---@param units Unit[]
@@ -352,6 +365,7 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
         local fuelRatio = 0
         local activeEnhancements
         local oldowner = unit.oldowner
+        local cargoOwners
         local LastTickDamaged = unit--[[@as ACUUnit]].LastTickDamaged
         local upgradesTo = unit.UpgradesTo
         local defaultBuildRate
@@ -399,6 +413,14 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
 
             if progress > 0.05 then --5%. EcoManager & auto-paused mexes etc.
                 upgradeBuildTimeComplete = upgradeBuildTime * progress
+            end
+        end
+
+        -- the cargo of a transport is replaced by new units too
+        if unit.KillCargo then
+            cargoOwners = {}
+            for k, cargo in unit:GetCargo() do
+                cargoOwners[k] = cargo.oldowner or owner
             end
         end
 
@@ -469,19 +491,15 @@ function TransferUnitsOwnership(units, toArmy, captured, noRestrictions)
         newUnits[newUnitCount] = newUnit
 
         if IsAlly(owner, toArmy) then
-            if not oldowner then
-                oldowner = owner
+            RegisterSharedUnit(newUnit, oldowner or owner)
+            if cargoOwners then
+                for k, cargo in newUnit:GetCargo() do
+                    RegisterSharedUnit(cargo, cargoOwners[k] or owner)
+                end
             end
-
-            local sharedUnitsTable = sharedUnits[oldowner]
-            if not sharedUnitsTable then
-                sharedUnitsTable = {}
-                sharedUnits[oldowner] = sharedUnitsTable
-            end
-            table.insert(sharedUnitsTable, newUnit)
+        else
+            newUnit.oldowner = oldowner
         end
-
-        newUnit.oldowner = oldowner
 
         -- A F T E R
 
