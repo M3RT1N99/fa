@@ -1516,14 +1516,32 @@ function OnClickHandler(button, modifiers)
         end
     elseif item.type == 'attachedunit' then
         if modifiers.Left then
-            -- Toggling selection of the entity
-            button:ToggleOverride()
+            local units = item.units
+            local total = table.getn(units)
+            local selected = item.selectedCount or 0
 
-            -- Add or Remove the entity to the session selection
-            if button:GetOverrideEnabled() then
-                AddToSessionExtraSelectList(item.unit)
-            else
-                RemoveFromSessionExtraSelectList(item.unit)
+            -- Add or remove all of them, or add as many as the same modifiers remove from a stack of selected units
+            local count = selected > 0 and 0 or total
+            if total > 1 and (modifiers.Shift or modifiers.Ctrl) then
+                local more = (modifiers.Shift and modifiers.Ctrl and 10) or (modifiers.Ctrl and 5) or 1
+                count = math.min(selected + more, total)
+            end
+
+            for i = selected + 1, count do
+                if not IsDestroyed(units[i]) then
+                    AddToSessionExtraSelectList(units[i])
+                end
+            end
+            for i = count + 1, selected do
+                if not IsDestroyed(units[i]) then
+                    RemoveFromSessionExtraSelectList(units[i])
+                end
+            end
+
+            item.selectedCount = count
+            button:SetOverrideEnabled(count > 0)
+            if total > 1 then
+                button.Count:SetText(count > 0 and count < total and (count .. '/' .. total) or total)
             end
         end
     elseif item.type == 'templates' then
@@ -2465,8 +2483,24 @@ function SetSecondaryDisplay(type)
         elseif type == 'attached' then
             local attachedUnits = EntityCategoryFilterDown(categories.MOBILE, GetAttachedUnitsList(sortedOptions.selection))
             if attachedUnits and not table.empty(attachedUnits) then
-                for _, v in attachedUnits do
-                    table.insert(data, {type = 'attachedunit', id = v:GetBlueprint().BlueprintId, unit = v})
+                if table.empty(EntityCategoryFilterOut(categories.CARRIER, sortedOptions.selection)) then
+                    -- carriers hold a lot of units, stack those of the same type
+                    local unitsByType = {}
+                    for _, v in attachedUnits do
+                        local id = v:GetBlueprint().BlueprintId
+                        unitsByType[id] = unitsByType[id] or {}
+                        table.insert(unitsByType[id], v)
+                    end
+
+                    insertIntoTableLowestTechFirst(unitsByType, data, false, false)
+                    for _, item in data do
+                        item.type = 'attachedunit'
+                        item.count = table.getn(item.units)
+                    end
+                else
+                    for _, v in attachedUnits do
+                        table.insert(data, {type = 'attachedunit', id = v:GetBlueprint().BlueprintId, unit = v, units = {v}, count = 1})
+                    end
                 end
             end
             controls.secondaryProgress:SetAlpha(0, true)
