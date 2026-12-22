@@ -1085,7 +1085,7 @@ function ToggleMFDPanel(state)
             controls.collapseArrow:SetCheck(true, true)
         end
     else
-        if state or GUI.bg:IsHidden() then
+        if state or controls.bg:IsHidden() then
             controls.bg:Show()
             controls.collapseArrow:SetCheck(false, true)
         else

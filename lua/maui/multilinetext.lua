@@ -23,7 +23,7 @@ MultiLineText = ClassUI(Group) {
         self._text[1] = Text(parent)
         LayoutHelpers.AtLeftTopIn(self._text[1], self)
         if self._centered then
-            LayoutHelpers.AtHorizontalCenterIn(self._text[line], self)
+            LayoutHelpers.AtHorizontalCenterIn(self._text[1], self)
         end
         self._text[1]:SetFont(font, pointSize)
         self._text[1]:SetText("")

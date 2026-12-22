@@ -459,7 +459,7 @@ function CreateUI(parent, scenarioPath)
                 end
             else
                 if mapErrorDialog then mapErrorDialog:Destroy() end
-                mapErrorDialog = UIUtil.ShowInfoDialog(briefingGroup, LOCF("<LOC opbrief_0001>Unknown map: %s", opMap), "<LOC _Ok>")
+                mapErrorDialog = UIUtil.ShowInfoDialog(briefingGroup, LOCF("<LOC opbrief_0001>Unknown map: %s", operationData.opMap), "<LOC _Ok>")
                 mapErrorDialog.Depth:Set(GetFrame(0):GetTopmostDepth() + 1)
             end
         end

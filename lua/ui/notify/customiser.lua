@@ -498,7 +498,7 @@ function CreateUI()
     dialogContent.HandleEvent = function(self, event)
         if event.Type == 'KeyDown' then
             if event.KeyCode == UIUtil.VK_ESCAPE or event.KeyCode == UIUtil.VK_ENTER or event.KeyCode == 342 then
-                okButton:OnClick()
+                CloseUI()
             end
         end
     end

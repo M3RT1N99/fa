@@ -863,7 +863,7 @@ end
 local function RetaliateInitFunction(control, unitList)
     control._toggleState = GetFireState(unitList)
     if not retaliateStateInfo[control._toggleState] then
-        LOG("Error: orders.lua - invalid toggle state: ", tostring(self._toggleState))
+        LOG("Error: orders.lua - invalid toggle state: ", tostring(control._toggleState))
     end
     control:SetNewTextures(GetOrderBitmapNames(retaliateStateInfo[control._toggleState].bitmap))
     control._curHelpText = retaliateStateInfo[control._toggleState].helpText
