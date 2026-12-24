@@ -24,8 +24,13 @@ local FindNearestUnit = import("/lua/sim/commands/shared.lua").FindNearestUnit
 local SortOffsetsByDistanceToPoint = import("/lua/sim/commands/shared.lua").SortOffsetsByDistanceToPoint
 
 -- upvalue scope for performance
+local IsEnemy = IsEnemy
 local IssueGuard = IssueGuard
+local IssueRepair = IssueRepair
+local IssueCapture = IssueCapture
+local IssueReclaim = IssueReclaim
 local GetTerrainHeight = GetTerrainHeight
+local EntityCategoryContains = EntityCategoryContains
 local EntityCategoryFilterDown = EntityCategoryFilterDown
 local IssueBuildAllMobile = IssueBuildAllMobile
 
@@ -52,6 +57,7 @@ local EmptyTable = {}
 ---@return number[]
 ---@return number[]
 ---@return number
+---@return Unit[]       # the unit of each skirt
 function FindBuildingSkirts(cx, cz, skirtSize, cx1, cz1, cx2, cz2)
 
     local x1 = cx - (skirtSize + 10)
@@ -70,7 +76,7 @@ function FindBuildingSkirts(cx, cz, skirtSize, cx1, cz1, cx2, cz2)
     -- find all units that may prevent us from building
     local structures = GetUnitsInRect(x1, z1, x2, z2)
     if not structures then
-        return cx1, cz1, cx2, cz2, 0
+        return cx1, cz1, cx2, cz2, 0, {}
     end
 
     structures = EntityCategoryFilterDown(categories.STRUCTURE + categories.EXPERIMENTAL, structures)
@@ -88,9 +94,35 @@ function FindBuildingSkirts(cx, cz, skirtSize, cx1, cz1, cx2, cz2)
         buildingSkirtCount = buildingSkirtCount + 1
     end
 
-    return cx1, cz1, cx2, cz2, buildingSkirtCount
+    return cx1, cz1, cx2, cz2, buildingSkirtCount, structures
 end
 
+--- Returns whether the unit is what the ring has at the given location, of any faction
+---@param unit Unit
+---@param blueprintId UnitId
+---@param bx number
+---@param bz number
+---@return boolean
+local function IsBuildingOfRing(unit, blueprintId, bx, bz)
+    -- only the first letters of the identifier differ between the factions
+    if unit.UnitId:sub(3) ~= blueprintId:sub(3) then
+        return false
+    end
+
+    local ux, _, uz = unit:GetPositionXYZ()
+    return math.abs(ux - bx) < 0.5 and math.abs(uz - bz) < 0.5
+end
+
+--- Returns whether the army knows of the structure, for structures it is sufficient to have seen it once
+---@param structure Unit
+---@param army Army
+---@return boolean
+local function IsKnownStructure(structure, army)
+    local blip = structure:GetBlip(army)
+    return (blip and blip:IsSeenEver(army)) or false
+end
+
+--- Finishes the buildings that we started before, captures those of enemies, reclaims other structures of enemies that are in the way, and then builds the rest of the ring
 ---@param target Unit
 ---@param engineers Unit[]
 ---@param offsets { [1]: number, [2]: number }[]
@@ -106,7 +138,7 @@ function RingUnit(target, engineers, offsets, blueprintId)
     local blueprint = target:GetBlueprint()
     local skirtSize = blueprint.Physics.SkirtSizeX
     local cx, _, cz = target:GetPositionXYZ()
-    local cx1, cz1, cx2, cz2, buildingSkirtCount = FindBuildingSkirts(cx, cz, skirtSize, CacheX1, CacheZ1, CacheX2,
+    local cx1, cz1, cx2, cz2, buildingSkirtCount, structures = FindBuildingSkirts(cx, cz, skirtSize, CacheX1, CacheZ1, CacheX2,
         CacheZ2)
 
     ---------------------------------------------------------------------------
@@ -119,11 +151,31 @@ function RingUnit(target, engineers, offsets, blueprintId)
     end
 
     ---------------------------------------------------------------------------
+    -- finish what we started before
+
+    local army = engineers[1].Army
+    for _, offset in offsets do
+        for k = 1, buildingSkirtCount do
+            local structure = structures[k]
+            if structure.Army == army and structure:GetFractionComplete() < 1 and
+                IsBuildingOfRing(structure, blueprintId, cx + offset[1], cz + offset[2])
+            then
+                IssueRepair(engineersOfFaction, structure)
+            end
+        end
+    end
+
+    ---------------------------------------------------------------------------
     -- issue the build orders
+
+    local brain = engineers[1]:GetAIBrain()
+    local physics = __blueprints[blueprintId].Physics
+    local sx, sz = 0.5 * physics.SkirtSizeX, 0.5 * physics.SkirtSizeZ
+    local canCapture = engineers[1]:TestCommandCaps('RULEUCC_Capture')
 
     local buildLocation = BuildLocation
     local emptyTable = EmptyTable
-    for k, offset in offsets do
+    for _, offset in offsets do
         local bx = cx + offset[1]
         local bz = cz + offset[2]
 
@@ -131,20 +183,53 @@ function RingUnit(target, engineers, offsets, blueprintId)
         buildLocation[3] = bz
         buildLocation[2] = GetTerrainHeight(bx, bz)
 
-        -- determine if location is free to build
-        local freeToBuild = engineers[1]:GetAIBrain():CanBuildStructureAt(blueprintId, buildLocation)
-        if freeToBuild then
-            for k = 1, buildingSkirtCount do
-                if bx > cx1[k] and bx < cx2[k] then
-                    if bz > cz1[k] and bz < cz2[k] then
-                        freeToBuild = false
-                        break
+        -- determine what is in the way
+        local isCovered = false
+        local isObstructed = false
+        local hasEnemyStructure = false
+        local structureToCapture
+        local structuresToReclaim = {}
+        for k = 1, buildingSkirtCount do
+            local overlaps = bx + sx > cx1[k] and bx - sx < cx2[k] and bz + sz > cz1[k] and bz - sz < cz2[k]
+            if overlaps then
+                local structure = structures[k]
+                if IsEnemy(army, structure.Army) and EntityCategoryContains(categories.STRUCTURE, structure) then
+                    hasEnemyStructure = true
+
+                    -- we act as if we can build when we do not know of the structure, as the order would give it away otherwise
+                    if IsKnownStructure(structure, army) then
+                        -- a structure that is still being built can't be captured
+                        if canCapture and structure:GetFractionComplete() >= 1 and structure:IsCapturable() and
+                            IsBuildingOfRing(structure, blueprintId, bx, bz)
+                        then
+                            structureToCapture = structure
+                        else
+                            table.insert(structuresToReclaim, structure)
+                        end
+                    end
+                else
+                    isObstructed = true
+                    if bx > cx1[k] and bx < cx2[k] and bz > cz1[k] and bz < cz2[k] then
+                        isCovered = true
                     end
                 end
             end
         end
 
-        if freeToBuild then
+        -- determine if location is free to build, the brain does not know that we remove the structures of enemies
+        local freeToBuild
+        if hasEnemyStructure then
+            freeToBuild = not isObstructed
+        else
+            freeToBuild = not isCovered and brain:CanBuildStructureAt(blueprintId, buildLocation)
+        end
+
+        if structureToCapture then
+            IssueCapture(engineersOfFaction, structureToCapture)
+        elseif freeToBuild then
+            for _, structure in structuresToReclaim do
+                IssueReclaim(engineersOfFaction, structure)
+            end
             IssueBuildAllMobile(engineersOfFaction, buildLocation, blueprintId, emptyTable)
         end
     end
