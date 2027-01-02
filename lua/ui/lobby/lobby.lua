@@ -5243,6 +5243,46 @@ local PlayerControlledOptions = {
     Ready = function(ready) return type(ready) == 'boolean' end,
 }
 
+--- When host-sent player data re-broadcasts a player the receiving client already
+--- knows with the Random faction, keep the receiving client's own Random index,
+--- because host-side indices are relative to the host faction list
+---@param options table
+---@return table
+local function PreserveExistingRandomFaction(options)
+    local ownerID = options.OwnerID
+    if not ownerID then
+        return options
+    end
+    local existing, existingSlot
+    for slot, player in pairs(gameInfo.PlayerOptions) do
+        if player and player.OwnerID == ownerID then
+            existing = player
+            existingSlot = slot
+            break
+        end
+    end
+    if not existing then
+        for slot, player in pairs(gameInfo.Observers) do
+            if player and player.OwnerID == ownerID then
+                existing = player
+                existingSlot = slot
+                break
+            end
+        end
+    end
+    if not existing or not existingSlot then
+        return options
+    end
+    local slot = GUI.slots[existingSlot]
+    if not slot or not slot.AvailableFactions then
+        return options
+    end
+    if existing.Faction == table.getn(slot.AvailableFactions) then
+        options.Faction = existing.Faction
+    end
+    return options
+end
+
 ---@class UIlobbyMessageHandlers
 local MessageHandlers = {
     -- Update player options. Either the host reconfiguring, or users tweaking their own settings.
@@ -5677,6 +5717,7 @@ local MessageHandlers = {
     ConvertObserverToPlayer = {
         Accept = IsFromHost,
         Handle = function(data)
+            PreserveExistingRandomFaction(data.Options)
             gameInfo.Observers[data.OldSlot] = nil
             gameInfo.PlayerOptions[data.NewSlot] = PlayerData(data.Options)
             SetSlotInfo(data.NewSlot, gameInfo.PlayerOptions[data.NewSlot])
@@ -5687,6 +5728,7 @@ local MessageHandlers = {
     ConvertPlayerToObserver = {
         Accept = IsFromHost,
         Handle = function(data)
+            PreserveExistingRandomFaction(data.Options)
             gameInfo.Observers[data.NewSlot] = PlayerData(data.Options)
             gameInfo.PlayerOptions[data.OldSlot] = nil
             ClearSlotInfo(data.OldSlot)
@@ -5697,6 +5739,7 @@ local MessageHandlers = {
     SlotAssigned = {
         Accept = IsFromHost,
         Handle = function(data)
+            PreserveExistingRandomFaction(data.Options)
             gameInfo.PlayerOptions[data.Slot] = PlayerData(data.Options)
             if HasCommandLineArg('/gpgnet') then
                 PlayVoice(Sound{Bank = 'XGG',Cue = 'XGG_Computer__04716'}, true)
@@ -5710,6 +5753,7 @@ local MessageHandlers = {
     SlotMove = {
         Accept = IsFromHost,
         Handle = function(data)
+            PreserveExistingRandomFaction(data.Options)
             gameInfo.PlayerOptions[data.OldSlot] = nil
             gameInfo.PlayerOptions[data.NewSlot] = PlayerData(data.Options)
             gameInfo.PlayerOptions[data.NewSlot].Ready = false
